@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진 보안 점검</title>
+<!-- [추가] 앱 설치(PWA)용 메타: 홈 화면에 추가하면 주소창 없이 앱처럼 열립니다.
+     매니페스트와 아이콘은 파일 하나로 유지하려고 아래 스크립트(‘앱 설치’ 부분)에서 실행 중에 만들어 붙입니다. -->
+<meta name="application-name" content="사진 보안 점검">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="사진 보안 점검">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" id="themeMeta" content="#b3301c">
+<!-- [앱 설치용 묶음 전용] 같은 폴더의 실제 매니페스트·아이콘 파일을 씁니다.
+     (이 다섯 줄만 빼면 ‘사진_보안_점검_수정본_3.html’ 단일 파일과 완전히 같은 내용입니다.) -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ───────── 수정본 3에서 바뀐 것 (코드 안에서는 [추가]·[변경] 표시로 찾을 수 있습니다) ─────────
+   1) 불러오기: 0바이트·이름/확장자 없는 파일·형식 표시가 틀린 파일도 처리(여러 방법으로 다시 읽기, 시그니처로 형식 판별),
+      끌어다 놓기·붙여넣기, ZIP 안의 사진 열기
+   2) 숨은 정보 읽기: EXIF 파서를 다시 작성(II/MM, IFD0·ExifIFD·GPS IFD, 도/분/초, Ref, 0으로 지워진 좌표 구분),
+      HEIC/AVIF 상자 구조·PNG·WebP·GIF·TIFF 지원, ‘상세 파싱 결과’ 표시
+   3) HEIC: 브라우저가 못 여는 경우 기기의 HEVC 디코더(WebCodecs)로 화면 표시를 시도
+   4) 저장: JPG·PNG·WebP 형식과 화질 선택
+   5) 앱 설치(PWA) 대응 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1614);--ink:light-dark(#10201c,#e8f1ee);--mute:light-dark(#5a6b66,#93a8a2);--line:light-dark(#dbe3e0,#24332f);--panel:light-dark(#f4f7f6,#13211e);--acc:light-dark(#00463c,#7fd8c4);--onacc:light-dark(#fff,#06231d);--risk:#ff6f59;--ok:#e6f5c8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button,label.btn{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+.sr-file{position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:max(16px,4vw)}
+.mute{color:var(--mute)}.small{font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-weight:500;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:700}
+.btn:active{transform:translateY(1px)}
+.seg{display:inline-flex;background:var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;min-height:38px;padding:0 13px;border-radius:9px;font-weight:500;color:var(--mute);white-space:nowrap}
+.seg button.on{background:var(--panel);color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(84px,calc(env(safe-area-inset-bottom) + 84px));z-index:90;background:#15171c;color:#fff;border-radius:12px;padding:12px 18px;box-shadow:0 8px 24px rgba(0,0,0,.3);width:max-content;max-width:calc(100vw - 32px);font-size:15px}
+.msheet{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.62);display:grid;place-items:center;padding:16px}
+.msheet>div{background:var(--panel);border-radius:16px;padding:16px;max-width:520px;width:100%;max-height:90svh;overflow:auto}
+.msheet img{display:block;max-width:100%;max-height:58svh;margin:0 auto 12px;border:1px solid var(--line)}
+.msheet p{margin:0 0 12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.band{background:#00463c;color:#fff;padding:max(16px,env(safe-area-inset-top)) 0 16px;transition:background-color .3s}
+.band[data-lv=risk]{background:#b3301c}
+.band h1{font-size:15px;font-weight:500;margin:0 0 4px;opacity:.85}
+.verdict{font-size:clamp(26px,6.4vw,40px);font-weight:700;line-height:1.15;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tags span{font-size:13px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.16);white-space:nowrap}
+.tags .r{background:#fff;color:#b3301c;font-weight:700}
+.tags .g{background:var(--ok);color:#12351f;font-weight:700}
+.stage{position:relative;background:#0b0d12;height:min(54svh,600px)}
+#cv{display:block;width:100%;height:100%;touch-action:none}
+/* [추가] 화면에 그릴 수 없는 형식일 때 사진 자리 위에 띄우는 안내 */
+.noview{position:absolute;inset:auto 0 0 0;padding:12px max(16px,4vw);background:rgba(11,13,18,.82);color:#fff;font-size:15px;line-height:1.5;text-align:center}
+.noview.full{inset:0;display:grid;place-items:center;background:transparent}
+.noview p{margin:0;max-width:34em}
+/* [추가] 파일을 끌어다 놓을 때 화면 전체에 띄우는 안내 */
+.drop{position:fixed;inset:0;z-index:96;display:grid;place-items:center;background:rgba(0,70,60,.86);color:#fff;font-size:22px;font-weight:700;pointer-events:none}
+.drop p{margin:0;border:3px dashed rgba(255,255,255,.8);border-radius:20px;padding:28px 36px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:12px 4px}
+.tools .sp{flex:1 1 0}
+.bsz{display:inline-flex;align-items:center;gap:8px;font-size:14px;min-height:44px}
+.bsz input{width:120px;accent-color:var(--acc)}
+.bsz output{min-width:2.2em;font-weight:700;font-variant-numeric:tabular-nums}
+.hint{font-size:14px;color:var(--mute);margin:4px 0 0}
+.grid{display:grid;gap:18px;padding-block:16px 120px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
+h2{font-size:19px;margin:0 0 4px;line-height:1.3}
+.rows{margin:8px 0 0}
+.rows div{display:grid;grid-template-columns:12px 6.2em minmax(0,1fr);gap:10px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line)}
+.rows i{width:10px;height:10px;border-radius:50%;background:var(--line);align-self:center}
+.rows .r i{background:var(--risk)}.rows .w i{background:#e0a100}.rows .g i{background:#3fae6a}
+.rows dt{font-weight:500}
+.rows dd{margin:0;overflow-wrap:anywhere}
+.rows dd small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.rows a{color:var(--acc);font-weight:500}
+.rows .btn{min-height:38px;font-size:14px;margin-top:8px;background:var(--bg)}
+.opt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:10px;font-weight:500;font-size:15px}
+#result{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--ok);color:#12351f;font-weight:500;font-size:15px}
+#result.bad{background:#ffe1da;color:#7a1d0e}
+.fine{font-size:13px;color:var(--mute);margin:12px 0 0}
+.fine .btn{min-height:38px;font-size:14px;margin-top:8px;background:var(--bg)}
+/* [추가] 상세 파싱 결과 */
+.dbg{margin-top:12px;border-top:1px solid var(--line)}
+.dbg summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.dbg pre{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,"IBM Plex Sans KR",monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:60svh;overflow:auto}
+.dbg .btn{min-height:38px;font-size:14px;background:var(--bg)}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px max(16px,4vw) max(10px,env(safe-area-inset-bottom))}
+.bar div{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.25fr);gap:8px}
+.bar .btn{min-height:52px;font-size:15px}
+.msheet h2{margin:0 0 8px}
+.msheet ol{margin:0 0 12px;padding-left:1.3em}
+.msheet li{margin:6px 0}
+.msheet .row{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<header id="band" class="band" data-lv="risk">
+  <div class="wrap"><h1>사진 보안 점검</h1><p id="verdict" class="verdict">촬영 위치가 들어 있어요</p><div id="tags" class="tags"></div></div>
+</header>
+<div class="stage"><canvas id="cv" aria-label="사진. 한 손가락으로 가릴 곳을 표시하고 두 손가락으로 확대·이동합니다."></canvas><div id="noview" class="noview" hidden><p id="noviewT"></p></div></div>
+<div class="wrap">
+  <div class="tools">
+    <div class="seg" id="tool" role="group" aria-label="가리기 도구"><button type="button" data-v="rect" class="on">박스</button><button type="button" data-v="brush">붓</button></div>
+    <div class="seg" id="style" role="group" aria-label="가리는 방식"><button type="button" data-v="mosaic" class="on">모자이크</button><button type="button" data-v="black">검은색</button></div>
+    <label class="bsz" for="bsz" id="bszw" hidden>굵기<input id="bsz" type="range" min="12" max="80" value="30"></label>
+    <span class="sp"></span>
+    <button type="button" class="btn" id="undo">되돌리기</button><button type="button" class="btn" id="clear">모두 지우기</button><button type="button" class="btn" id="fit">화면 맞춤</button>
+  </div>
+  <p id="hint" class="hint">가릴 곳을 한 손가락으로 끌어 표시하세요. 두 손가락으로 확대·이동할 수 있어요.</p>
+</div>
+<main class="wrap grid">
+  <section class="panel">
+    <h2>사진에 들어 있는 정보</h2>
+    <p id="exNote" class="mute small" style="margin:0">예시 사진과 예시 결과입니다. ‘갤러리’ 또는 ‘원본 파일’을 누르거나 사진을 이 화면에 끌어다 놓으면 실제 점검 결과로 바뀌어요.</p>
+    <dl id="rows" class="rows"></dl>
+    <!-- [추가] 파일을 어떻게 읽었는지 단계별로 보여 주는 상세 결과 -->
+    <details class="dbg" id="dbgBox"><summary>상세 파싱 결과</summary><pre id="dbg">사진을 열면 파일 구조와 위치정보(GPS)를 읽은 과정이 여기에 나옵니다.</pre><button type="button" class="btn" id="dbgCopy">상세 결과 복사</button></details>
+  </section>
+  <section class="panel">
+    <h2>정리한 사본 저장</h2>
+    <p class="mute small" style="margin:0">사본은 화면의 그림만 새로 저장해서 위치·일시·기종 같은 숨은 정보가 따라가지 않아요.</p>
+    <!-- [추가] 저장 형식과 화질 -->
+    <div class="opt"><span>형식</span><div class="seg" id="fmt" role="group" aria-label="저장 형식"><button type="button" data-v="jpeg" class="on">JPG</button><button type="button" data-v="png">PNG</button><button type="button" data-v="webp">WebP</button></div></div>
+    <div class="opt" id="qualRow"><label for="qual">화질</label><span class="bsz"><input id="qual" type="range" min="50" max="100" step="1" value="92"><output id="qualv" for="qual">92</output></span></div>
+    <p id="fmtNote" class="mute small" style="margin:6px 0 0"></p>
+    <div class="opt"><span>크기</span><div class="seg" id="size" role="group" aria-label="저장 크기"><button type="button" data-v="0" class="on">크게</button><button type="button" data-v="2048">보통</button><button type="button" data-v="1280">작게</button></div></div>
+    <p id="sizeNote" class="mute small" style="margin:6px 0 0"></p>
+    <p id="result" hidden></p>
+    <p class="fine">사진은 이 기기 안에서만 처리되고 어디로도 전송되지 않습니다. 글자·번호처럼 꼭 가려야 하는 곳은 모자이크보다 검은색이 안전해요.<br><button type="button" class="btn" id="instHow">휴대폰에 앱으로 설치</button> <button type="button" class="btn pri" id="instGo" hidden>지금 설치</button></p>
+  </section>
+</main>
+<div class="bar">
+  <div>
+    <label class="btn" for="file">갤러리</label>
+    <label class="btn" for="rawFile">원본 파일</label>
+    <button type="button" id="save" class="btn pri">사본 저장</button>
+  </div>
+</div>
+<!-- [변경] 파일 선택 상자
+     · ‘갤러리’: 사진 고르는 화면이 뜨도록 image/* 를 쓰고, 일부 기기에서 image/* 에 안 잡히는 확장자를 따로 적었습니다.
+     · ‘원본 파일’: accept 를 일부러 비워 모든 파일(ZIP, 확장자를 바꾼 사진 포함)을 고를 수 있게 했습니다.
+       안드로이드에서는 이쪽이 사진 고르기 화면 대신 파일 고르기 화면을 엽니다. -->
+<input id="file" type="file" accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.heic,.heif,.avif,.gif,.bmp,.tif,.tiff" class="sr-file">
+<input id="rawFile" type="file" class="sr-file">
+<div id="drop" class="drop" hidden><p>여기에 사진을 놓으세요</p></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2=n=>String(n).padStart(2,'0');
+const stamp=()=>{const d=new Date();return''+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())};
+const fmtBytes=n=>n>=1048576?(n/1048576).toFixed(1)+'MB':Math.max(1,Math.round(n/1024))+'KB';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let _tt=0;
+function toast(m,ms){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=m;t.hidden=false;clearTimeout(_tt);_tt=setTimeout(()=>{t.hidden=true},ms||2800)}
+const toBlob=(c,type,q)=>new Promise(r=>{try{c.toBlob(r,type,q)}catch(e){r(null)}});
+const HOSTED=!!(window.claude&&window.claude.use);
+const use=n=>{try{return HOSTED?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null)}catch(e){return Promise.resolve(null)}};
+const _dl=use('downloads');
+function manualSave(blob){
+  const isImg=/^image\//.test(blob.type),url=URL.createObjectURL(blob),d=document.createElement('div');d.className='msheet';
+  d.innerHTML=`<div role="dialog" aria-label="저장">${isImg?`<img alt="저장할 이미지" src="${url}"><p>이 화면에서는 바로 저장할 수 없어요. <b>이미지를 길게 눌러 ‘이미지 저장’</b>을 선택하세요.</p>`:'<p>이 화면에서는 파일 저장이 막혀 있어요. 이 페이지를 Chrome에서 직접 열어 다시 시도해 주세요.</p>'}<button type="button" class="btn pri">닫기</button></div>`;
+  d.addEventListener('click',e=>{if(e.target===d||e.target.closest('button')){d.remove();URL.revokeObjectURL(url)}});document.body.appendChild(d);
+}
+async function saveBlob(blob,name){
+  if(!blob){toast('파일을 만들지 못했어요. 크기를 줄여 다시 시도해 주세요.',4000);return false}
+  if(!HOSTED){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);toast('저장했어요. 다운로드 폴더에서 확인하세요: '+name,4000);return true}
+  const dl=await _dl;
+  if(dl){try{await dl.save({filename:name,data:blob});toast('저장했어요: '+name,3500);return true}
+    catch(e){const c=e&&e.code;if(c==='declined'){toast('저장을 취소했어요');return false}if(c==='rate_limited'){toast('저장 창이 이미 열려 있어요. 잠시 뒤 다시 눌러 주세요.',3500);return false}}}
+  manualSave(blob);return false;
+}
+/* [추가] 글자 복사(상세 결과 복사에 사용) */
+function copyText(text){
+  const fb=()=>{const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();toast(ok?'복사했어요':'복사가 막혀 있어요. 직접 길게 눌러 복사해 주세요.')};
+  try{navigator.clipboard.writeText(text).then(()=>toast('복사했어요'),fb)}catch(e){fb()}
+}
+
+async function loadImg(blob,max){
+  let src=null,url='';
+  try{src=await createImageBitmap(blob,{imageOrientation:'from-image'})}catch(e){}
+  if(!src){
+    url=URL.createObjectURL(blob);
+    const im=new Image();
+    im.src=url;
+    try{await im.decode()}catch(e){URL.revokeObjectURL(url);throw new Error('decode')}
+    src=im;
+  }
+  const W=src.naturalWidth||src.width,H=src.naturalHeight||src.height,k=Math.min(1,max/Math.max(W,H));
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(W*k));c.height=Math.max(1,Math.round(H*k));
+  const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);
+  if(src.close)src.close();if(url)URL.revokeObjectURL(url);
+  return{c,W,H};
+}
+
+/*==PARSER-BEGIN==
+  [변경·추가] 파일 분석 코드. 여기부터 PARSER-END까지는 화면(DOM)을 전혀 건드리지 않고 바이트만 읽습니다.
+  · sniff()            : 파일 앞머리(시그니처)로 실제 형식을 판별
+  · inspect()          : 형식별로 숨은 정보(EXIF·XMP 등)를 찾아 결과 R과 ‘상세 파싱 결과’ 줄을 만듦
+  · parseTiff()        : EXIF 본체(TIFF 구조). IFD0 → ExifIFD → GPS IFD → IFD1(썸네일)
+  · unzipFirstImage()  : ZIP 안의 첫 사진 꺼내기 */
+const TXT=(u8,o,n)=>{let s='';const e=Math.min(u8.length,o+n);for(let i=Math.max(0,o);i<e;i++)s+=String.fromCharCode(u8[i]);return s};
+const HEX=(u8,o,n)=>{let s=[];const e=Math.min(u8.length,o+n);for(let i=o;i<e;i++)s.push(u8[i].toString(16).toUpperCase().padStart(2,'0'));return s.join(' ')};
+const NUM=n=>Number(n).toLocaleString('en-US');
+const UTF8=(u8,o,n)=>{try{return new TextDecoder('utf-8').decode(u8.subarray(o,Math.min(u8.length,o+n)))}catch(e){return TXT(u8,o,n)}};
+const CLEAN=s=>String(s).replace(/[^\x20-\x7E가-힣]/g,'·');
+function findBytes(u8,str,from,to){
+  const a=str.charCodeAt(0),n=str.length,end=Math.min(to==null?u8.length:to,u8.length)-n;
+  outer:for(let i=Math.max(0,from||0);i<=end;i++){if(u8[i]!==a)continue;for(let k=1;k<n;k++)if(u8[i+k]!==str.charCodeAt(k))continue outer;return i}
+  return-1;
+}
+async function inflate(bytes,fmt){
+  if(typeof DecompressionStream==='undefined')throw Object.assign(new Error('이 브라우저는 압축 풀기를 지원하지 않습니다'),{code:'no-inflate'});
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt))).arrayBuffer());
+}
+
+/* 실제 형식 이름표 */
+const KIND={jpeg:'JPEG',png:'PNG',gif:'GIF',webp:'WebP',bmp:'BMP',tiff:'TIFF',heic:'HEIC/HEIF',avif:'AVIF',zip:'ZIP 압축 파일',video:'동영상(MP4/MOV)',pdf:'PDF 문서',unknown:'알 수 없는 형식'};
+const KMIME={jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',bmp:'image/bmp',tiff:'image/tiff',heic:'image/heic',avif:'image/avif'};
+const KEXT={jpeg:'jpg',png:'png',gif:'gif',webp:'webp',bmp:'bmp',tiff:'tif',heic:'heic',avif:'avif'};
+/* 확장자 → 기대하는 형식 */
+const EXT2KIND={jpg:'jpeg',jpeg:'jpeg',jpe:'jpeg',jfif:'jpeg',png:'png',gif:'gif',webp:'webp',bmp:'bmp',dib:'bmp',tif:'tiff',tiff:'tiff',dng:'tiff',heic:'heic',heif:'heic',hif:'heic',avif:'avif',zip:'zip'};
+/* [추가] 파일 앞머리로 실제 형식 판별. 확장자나 브라우저가 알려준 형식(MIME)은 믿지 않습니다. */
+function sniff(u8){
+  const s=(o,n)=>TXT(u8,o,n),r=type=>({type,label:KIND[type],mime:KMIME[type]||'',ext:KEXT[type]||''});
+  if(u8.length>=3&&u8[0]===0xFF&&u8[1]===0xD8&&u8[2]===0xFF)return r('jpeg');
+  if(u8.length>=8&&u8[0]===0x89&&s(1,3)==='PNG')return r('png');
+  if(s(0,6)==='GIF87a'||s(0,6)==='GIF89a')return r('gif');
+  if(s(0,4)==='RIFF'&&s(8,4)==='WEBP')return r('webp');
+  if(s(0,4)==='II*\0'||s(0,4)==='MM\0*'||s(0,4)==='II+\0'||s(0,4)==='MM\0+')return r('tiff');
+  if(u8.length>=12&&s(4,4)==='ftyp'){
+    const size=Math.min(u8.length,Math.max(16,(u8[0]<<24|u8[1]<<16|u8[2]<<8|u8[3])>>>0),512),brands=[s(8,4)];
+    for(let p=16;p+4<=size;p+=4)brands.push(s(p,4));
+    const o=brands.some(b=>/^avi[fs]$/.test(b))?r('avif'):brands.some(b=>/^(hei[cxms]|hev[cxms]|mif1|msf1|heif)$/.test(b))?r('heic'):r('video');
+    o.brand=brands.filter(b=>/^[\x20-\x7E]{4}$/.test(b)).join(' ');return o;
+  }
+  if(s(0,2)==='PK'&&(u8[2]===3&&u8[3]===4||u8[2]===5&&u8[3]===6))return r('zip');
+  if(s(0,2)==='BM'&&u8.length>=26){const dib=u8[14]|u8[15]<<8|u8[16]<<16|u8[17]<<24;if([12,40,52,56,64,108,124].includes(dib))return r('bmp')}
+  if(s(0,5)==='%PDF-')return r('pdf');
+  return r('unknown');
+}
+
+/* ----- EXIF 본체(TIFF 구조) -----
+   TIFF 머리말: 바이트 순서 2바이트(II=리틀 엔디언, MM=빅 엔디언) + 42 + 첫 IFD 위치(4바이트).
+   IFD: 태그 개수(2) + 태그×12바이트[태그 번호(2) 형식(2) 개수(4) 값 또는 값의 위치(4)] + 다음 IFD 위치(4).
+   값이 4바이트 이하면 12바이트 칸 안에 바로 들어 있고, 넘으면 ‘머리말 기준 위치’가 들어 있습니다. 모든 위치는 TIFF 머리말이 0입니다. */
+const TSZ=[0,1,1,2,4,8,1,1,2,4,8,4,8,4];      /* 형식별 한 칸 크기. 13(IFD)은 LONG과 같게 4바이트 */
+const TNAME=['','BYTE','ASCII','SHORT','LONG','RATIONAL','SBYTE','UNDEFINED','SSHORT','SLONG','SRATIONAL','FLOAT','DOUBLE','IFD'];
+const GPSTAG=['VersionID','LatitudeRef','Latitude','LongitudeRef','Longitude','AltitudeRef','Altitude','TimeStamp','Satellites','Status','MeasureMode','DOP','SpeedRef','Speed','TrackRef','Track','ImgDirectionRef','ImgDirection','MapDatum','DestLatitudeRef','DestLatitude','DestLongitudeRef','DestLongitude','DestBearingRef','DestBearing','DestDistanceRef','DestDistance','ProcessingMethod','AreaInformation','DateStamp','Differential','HPositioningError'];
+const DMS=a=>{const v=Math.abs(a[0])+(Math.abs(a[1])||0)/60+(Math.abs(a[2])||0)/3600,d=Math.floor(v+1e-9),mf=(v-d)*60,m=Math.floor(mf+1e-9),s=(mf-m)*60;return`${d}° ${m}′ ${s.toFixed(2)}″`};
+function parseTiff(d,base,R,L,where){
+  const lim=d.byteLength-base;
+  if(lim<8){L(`${where}: TIFF 머리말이 들어갈 자리가 모자랍니다`);return false}
+  const bo=d.getUint16(base);
+  if(bo!==0x4949&&bo!==0x4D4D){L(`${where}: 바이트 순서 표시가 II/MM이 아님 (0x${bo.toString(16).toUpperCase()})`);return false}
+  const le=bo===0x4949;
+  const u16=o=>d.getUint16(base+o,le),u32=o=>d.getUint32(base+o,le),s32=o=>d.getInt32(base+o,le);
+  const magic=u16(2);
+  if(magic===43){L(`${where}: BigTIFF 형식은 읽지 못합니다`);return false}
+  if(magic!==42)L(`${where}: TIFF 식별값이 42가 아님 (${magic}) → 그대로 읽어 봅니다`);
+  const first=u32(4);
+  L(`TIFF 머리말: 파일 위치 ${NUM(d.byteOffset+base)} · 바이트 순서 ${le?'II (리틀 엔디언)':'MM (빅 엔디언)'} · 첫 IFD 위치 +${first}`);
+  /* IFD 하나 읽기 → 태그 번호로 찾는 표 */
+  const readIFD=(off,name)=>{
+    const m=new Map();m.ok=false;m.next=0;m.n=0;
+    if(!off)return m;
+    if(off<8||off+2>lim){L(`  ${name}: 위치 +${off}가 파일 범위(${NUM(lim)}바이트)를 벗어남`);return m}
+    const n=u16(off);
+    if(n>512||off+2+n*12>lim)L(`  ${name}: 태그 ${n}개를 담기엔 파일이 짧음 → 읽을 수 있는 데까지만 읽습니다`);
+    for(let i=0;i<n;i++){
+      const e=off+2+i*12;if(e+12>lim)break;
+      const tag=u16(e),type=u16(e+2),cnt=u32(e+4),sz=(TSZ[type]||1)*cnt,vo=sz>4?u32(e+8):e+8;
+      if(!m.has(tag))m.set(tag,{tag,type,cnt,vo,ok:cnt<2e7&&vo+sz<=lim});
+    }
+    const nx=off+2+n*12;m.next=nx+4<=lim?u32(nx):0;m.ok=true;m.n=n;return m;
+  };
+  /* 태그 값 꺼내기 */
+  const one=(t,i)=>{const o=t.vo;switch(t.type){
+    case 3:return u16(o+i*2);case 8:return d.getInt16(base+o+i*2,le);
+    case 4:case 13:return u32(o+i*4);case 9:return s32(o+i*4);
+    case 5:{const q=u32(o+i*8+4);return q?u32(o+i*8)/q:0}
+    case 10:{const q=s32(o+i*8+4);return q?s32(o+i*8)/q:0}
+    case 11:return d.getFloat32(base+o+i*4,le);case 12:return d.getFloat64(base+o+i*8,le);
+    case 6:return d.getInt8(base+o+i);default:return d.getUint8(base+o+i)}};
+  const V=t=>{
+    if(!t||!t.ok)return undefined;
+    if(t.type===2){const n=Math.min(t.cnt,4000),b=new Uint8Array(d.buffer,d.byteOffset+base+t.vo,n);let e=b.indexOf(0);if(e<0)e=n;return UTF8(b,0,e).trim()}
+    if(t.cnt===1)return one(t,0);
+    const a=[];for(let i=0;i<Math.min(t.cnt,64);i++)a.push(one(t,i));return a;
+  };
+  /* 상세 결과에 보여 줄 ‘있는 그대로의 값’ */
+  const RAW=t=>{
+    if(!t.ok)return'(값 위치가 파일 범위를 벗어남)';
+    if(t.type===5||t.type===10){const a=[],sg=t.type===10;for(let i=0;i<Math.min(t.cnt,6);i++)a.push((sg?s32(t.vo+i*8):u32(t.vo+i*8))+'/'+(sg?s32(t.vo+i*8+4):u32(t.vo+i*8+4)));return a.join(', ')}
+    if(t.type===2)return JSON.stringify(TXT(new Uint8Array(d.buffer,d.byteOffset+base+t.vo,Math.min(t.cnt,40)),0,40)).replace(/\\u0000/g,'\\0');
+    if(t.type===1||t.type===7)return HEX(new Uint8Array(d.buffer,d.byteOffset+base+t.vo,Math.min(t.cnt,12)),0,12);
+    const v=V(t);return Array.isArray(v)?v.slice(0,8).join(', '):String(v);
+  };
+  const S=(k,v)=>{if(v!==undefined&&v!==null&&v!==''&&(R[k]===undefined||R[k]===''))R[k]=v};
+  const N=v=>Array.isArray(v)?v[0]:v;
+
+  /* ── IFD0: 기기·일시 등 ── */
+  const i0=readIFD(first,'IFD0');
+  if(!i0.ok)return false;
+  R.exif=true;L(`IFD0 (+${first}): 태그 ${i0.n}개`);
+  S('make',V(i0.get(0x010F)));S('model',V(i0.get(0x0110)));S('software',V(i0.get(0x0131)));S('dt',V(i0.get(0x0132)));
+  S('artist',V(i0.get(0x013B)));S('copyright',V(i0.get(0x8298)));S('desc',V(i0.get(0x010E)));
+  S('tw',N(V(i0.get(0x0100))));S('th',N(V(i0.get(0x0101))));
+  /* ── ExifIFD: 촬영 설정 ── */
+  let ex=new Map();const pe=i0.get(0x8769);
+  if(pe){const po=N(V(pe));L(`ExifIFD 포인터(0x8769): 형식 ${TNAME[pe.type]||pe.type} · 값 +${po}`);ex=readIFD(+po,'ExifIFD');if(ex.ok)L(`ExifIFD (+${po}): 태그 ${ex.n}개`)}
+  else L('ExifIFD 포인터(0x8769) 없음');
+  S('dto',V(ex.get(0x9003))||V(ex.get(0x9004)));S('lens',V(ex.get(0xA434)));S('fnum',N(V(ex.get(0x829D))));S('iso',N(V(ex.get(0x8827))));
+  S('focal',N(V(ex.get(0x920A))));S('expo',N(V(ex.get(0x829A))));S('owner',V(ex.get(0xA430)));S('serial',V(ex.get(0xA431)));S('uid',V(ex.get(0xA420)));
+  if(ex.get(0x927C))R.maker=true;if(ex.get(0x9286))R.ucomment=true;
+  /* ── GPS IFD: 위치 ── */
+  const pg=i0.get(0x8825)||ex.get(0x8825);
+  if(!pg)L('GPS IFD 포인터(0x8825) 없음 → 이 EXIF에는 위치를 적는 칸 자체가 없습니다');
+  else{
+    const go=N(V(pg));L(`GPS IFD 포인터(0x8825): 형식 ${TNAME[pg.type]||pg.type} · 값 +${go}${i0.get(0x8825)?'':' (ExifIFD 안에서 찾음)'}`);
+    const g=readIFD(+go,'GPS IFD');
+    if(g.ok){
+      R.gpsIfd=true;L(`GPS IFD (+${go}): 태그 ${g.n}개`);
+      for(const[tag,t]of g)L(`  0x${tag.toString(16).toUpperCase().padStart(4,'0')} ${GPSTAG[tag]||'?'} · ${TNAME[t.type]||t.type}×${t.cnt} = ${RAW(t)}`);
+      /* Ref(N/S/E/W): ASCII가 원칙이지만 BYTE·UNDEFINED로 적는 기기도 있어 함께 받습니다 */
+      const ref=t=>{if(!t||!t.ok||![1,2,7].includes(t.type))return'';let s='';for(let i=0;i<Math.min(t.cnt,4);i++){const c=d.getUint8(base+t.vo+i);if(c>32&&c<127)s+=String.fromCharCode(c)}return s.toUpperCase()};
+      /* 좌표 값: 보통 RATIONAL 3개(도, 분, 초). 1~2개만 있거나 소수·글자로 적힌 경우도 받습니다 */
+      const coord=t=>{
+        if(!t||!t.ok)return null;let a;
+        if(t.type===2){const m=String(V(t)).match(/-?\d+(\.\d+)?/g);if(!m)return null;a=m.slice(0,3).map(Number)}
+        else{const v=V(t);a=(Array.isArray(v)?v:[v]).slice(0,3).map(Number)}
+        if(!a.length||a.some(x=>!isFinite(x)))return null;
+        let zden=false;if(t.type===5||t.type===10){zden=true;for(let i=0;i<Math.min(t.cnt,3);i++)if(u32(t.vo+i*8+4)!==0)zden=false}
+        return{a,blank:a.every(x=>x===0),zden};
+      };
+      const deg=c=>{const neg=c.a.some(x=>x<0),b=c.a.map(Math.abs),v=b[0]+(b[1]||0)/60+(b[2]||0)/3600;return neg?-v:v};
+      const la=coord(g.get(2)),lo=coord(g.get(4)),lr=ref(g.get(1)),lor=ref(g.get(3));
+      if(!la||!lo){
+        R.gpsNoCoord=true;
+        L(`→ 위도·경도 태그(0x0002, 0x0004)가 ${!la&&!lo?'둘 다':'하나'} 없거나 읽을 수 없음 → 좌표 없음`);
+      }else if(la.blank&&lo.blank){
+        R.gpsZero=true;R.gpsZeroDen=la.zden&&lo.zden;
+        L(`→ 위도·경도 값이 모두 0${R.gpsZeroDen?' (분모까지 0/0)':''} → 좌표가 지워진 상태입니다`);
+        L('  안드로이드는 웹 페이지·다른 앱으로 사진을 넘길 때 위치 값을 0으로 덮어써서 줍니다. 그 흔적으로 보입니다.');
+      }else{
+        let lat=deg(la),lon=deg(lo);
+        if(/S/.test(lr))lat=-Math.abs(lat);if(/W/.test(lor))lon=-Math.abs(lon);
+        L(`→ 위도: ${DMS(la.a)} ${lr||'(Ref 없음 → 북위로 봄)'} = ${lat.toFixed(6)}`);
+        L(`→ 경도: ${DMS(lo.a)} ${lor||'(Ref 없음 → 동경으로 봄)'} = ${lon.toFixed(6)}`);
+        if(Math.abs(lat)<=90&&Math.abs(lon)<=180){
+          if(!R.gps){R.gps={lat,lon,src:'EXIF'};L('→ 유효한 좌표입니다')}
+          const al=N(V(g.get(6)));if(typeof al==='number'&&isFinite(al)&&R.gps.alt===undefined)R.gps.alt=al*(N(V(g.get(5)))===1?-1:1);
+        }else{R.gpsBad=true;L('→ 위도 ±90°, 경도 ±180° 범위를 벗어난 값이라 좌표로 쓰지 않습니다')}
+      }
+      const ds=V(g.get(29)),ts=V(g.get(7));
+      if(ds||(Array.isArray(ts)&&ts.some(x=>x>0))){R.gpsTime=[ds||'',Array.isArray(ts)?ts.map(x=>p2(Math.floor(x))).join(':')+' UTC':''].filter(Boolean).join(' ');L(`→ GPS 시각: ${R.gpsTime}`)}
+      const dir=N(V(g.get(17)));if(typeof dir==='number'&&g.get(17))R.gpsDir=dir;
+      if(g.get(20)&&g.get(22))R.gpsDest=true;
+    }
+  }
+  /* ── IFD1: 내장 썸네일 ── */
+  if(i0.next){
+    const i1=readIFD(i0.next,'IFD1'),to=N(V(i1.get(0x0201))),tl=N(V(i1.get(0x0202)));
+    if(i1.ok&&to>0&&tl>0&&to+tl<=lim){R.thumb=true;if(!R.thumbBytes)R.thumbBytes=new Uint8Array(d.buffer,d.byteOffset+base+to,tl);L(`IFD1 (+${i0.next}): 내장 썸네일 JPEG ${NUM(tl)}바이트`)}
+  }
+  return true;
+}
+
+/* ----- XMP(글자로 적힌 꼬리표) ----- */
+function xmpCoord(s){
+  if(!s)return null;s=s.trim();
+  const m=/([NSEW])\s*$/i.exec(s),neg=!!(m&&/[SW]/i.test(m[1]));
+  const a=s.replace(/[NSEW]\s*$/i,'').split(/[,\s]+/).filter(Boolean).map(Number);
+  if(!a.length||a.length>3||a.some(n=>!isFinite(n)))return null;
+  const v=(a[0]<0?-1:1)*(Math.abs(a[0])+(a[1]||0)/60+(a[2]||0)/3600);
+  return neg?-Math.abs(v):v;
+}
+function parseXmp(txt,R,L){
+  if(!txt)return;R.xmp=true;
+  const pick=k=>{const m=new RegExp(k+'\\s*=\\s*["\']([^"\']*)["\']|<'+k+'[^>]*>([^<]*)</'+k+'>','i').exec(txt);return m?String(m[1]!==undefined?m[1]:m[2]).trim():''};
+  const la=pick('exif:GPSLatitude'),lo=pick('exif:GPSLongitude');
+  if(la||lo){
+    L(`  XMP 위치 칸: 위도 "${CLEAN(la)}", 경도 "${CLEAN(lo)}"`);
+    const a=xmpCoord(la),b=xmpCoord(lo);
+    if(a!=null&&b!=null&&Math.abs(a)<=90&&Math.abs(b)<=180&&(Math.abs(a)>1e-6||Math.abs(b)>1e-6)){
+      if(!R.gps){R.gps={lat:a,lon:b,src:'XMP'};L(`  → 위도 ${a.toFixed(6)}, 경도 ${b.toFixed(6)} (XMP에서 찾음)`)}
+    }else{R.gpsZeroXmp=true;L('  → XMP의 좌표 값이 비어 있거나 0')}
+  }
+  if(/Motion\s*Photo\s*=\s*["']1|MicroVideo\s*=\s*["']1|MotionPhoto>\s*1\s*</i.test(txt)){R.motion=true;L('  XMP: 모션 포토(짧은 동영상) 표시가 있음')}
+  const tool=pick('xmp:CreatorTool');if(tool&&!R.tool)R.tool=tool;
+  const place=[pick('Iptc4xmpCore:Location'),pick('photoshop:City'),pick('photoshop:State'),pick('photoshop:Country')].filter(Boolean);
+  if(place.length&&!R.place)R.place=place.join(', ');
+  if(/HasExtendedXMP/.test(txt))R.xmpExt=true;
+}
+
+/* ----- JPEG: 마커 구간을 차례로 읽기 ----- */
+function parseJpeg(d,u8,R,L){
+  L('[JPEG 구조]');let p=2,sos=-1,icc=0;
+  while(p+4<=u8.length){
+    if(u8[p]!==0xFF){L(`@${NUM(p)}: 마커가 와야 할 자리에 0x${u8[p].toString(16).toUpperCase()} → 구조 읽기를 멈춥니다`);break}
+    const m=u8[p+1];
+    if(m===0xFF){p++;continue}                                   /* 채움 바이트 */
+    if(m===0xD8||m===0x01||(m>=0xD0&&m<=0xD7)){p+=2;continue}    /* 길이가 없는 마커 */
+    if(m===0xD9){L(`@${NUM(p)} EOI(끝)`);break}
+    const len=d.getUint16(p+2);
+    if(len<2||p+2+len>u8.length){L(`@${NUM(p)}: 마커 FF${m.toString(16).toUpperCase()}의 길이(${len})가 파일을 벗어남 → 멈춥니다`);break}
+    const b=p+4,id=TXT(u8,b,Math.min(40,len-2));
+    if(m===0xE1){
+      if(id.startsWith('Exif\0\0')){L(`@${NUM(p)} APP1 Exif (${NUM(len)}바이트)`);parseTiff(d,b+6,R,L,'APP1')}
+      else if(id.startsWith('http://ns.adobe.com/xap/1.0/\0')){L(`@${NUM(p)} APP1 XMP (${NUM(len)}바이트)`);parseXmp(UTF8(u8,b+29,len-31),R,L)}
+      else if(id.startsWith('http://ns.adobe.com/xmp/extension/')){R.xmpExt=true;L(`@${NUM(p)} APP1 확장 XMP (${NUM(len)}바이트)`);parseXmp(UTF8(u8,b+75,len-77),R,L)}
+      else L(`@${NUM(p)} APP1 기타 (${NUM(len)}바이트): ${CLEAN(id.slice(0,20))}`);
+    }else if(m===0xE2){
+      if(id.startsWith('MPF\0')){R.mpf=true;L(`@${NUM(p)} APP2 MPF: 추가 이미지 목록 (${NUM(len)}바이트)`)}
+      else if(id.startsWith('ICC_PROFILE')){if(!icc++)L(`@${NUM(p)} APP2 ICC 색상 프로파일`)}
+      else L(`@${NUM(p)} APP2 (${NUM(len)}바이트): ${CLEAN(id.slice(0,20))}`);
+    }else if(m===0xED){R.iptc=true;L(`@${NUM(p)} APP13 IPTC/Photoshop 정보 (${NUM(len)}바이트)`)}
+    else if(m===0xFE){R.comment=true;L(`@${NUM(p)} COM 주석 (${NUM(len)}바이트): ${CLEAN(UTF8(u8,b,Math.min(len-2,60)))}`)}
+    else if(m>=0xE0&&m<=0xEF)L(`@${NUM(p)} APP${m-0xE0} (${NUM(len)}바이트): ${CLEAN(id.slice(0,20))}`);
+    else if(m>=0xC0&&m<=0xCF&&m!==0xC4&&m!==0xC8&&m!==0xCC){R.h=d.getUint16(p+5);R.w=d.getUint16(p+7);L(`@${NUM(p)} SOF${m-0xC0}: ${R.w}×${R.h}`)}
+    else if(m===0xDA){sos=p;L(`@${NUM(p)} SOS: 여기부터 이미지 데이터`);break}
+    p+=2+len;
+  }
+  /* 이미지 뒤에 덧붙은 데이터: 삼성 모션 포토(SEFT 꼬리표), 구글 모션 포토(MP4) */
+  if(sos>0){
+    if(TXT(u8,u8.length-4,4)==='SEFT'){R.trailer=true;L('파일 끝에 삼성 꼬리표(SEFT)가 붙어 있음')}
+    if(findBytes(u8,'MotionPhoto_Data',sos)>0){R.motion=true;L('삼성 모션 포토 데이터(짧은 동영상)가 사진 뒤에 붙어 있음')}
+    else{const f=findBytes(u8,'ftyp',sos);if(f>4&&/^[a-z0-9 ]{4}$/i.test(TXT(u8,f+4,4))&&u8[f-4]===0&&u8[f-3]===0){R.motion=true;L(`@${NUM(f-4)}: 사진 뒤에 동영상(MP4)이 붙어 있음 → 모션 포토`)}}
+  }
+}
+
+/* ----- PNG ----- */
+async function parsePng(d,u8,R,L){
+  L('[PNG 구조]');let p=8;const keys=[];
+  const rawProfile=(key,txt)=>{            /* ImageMagick 방식: 글자(16진수)로 적어 넣은 EXIF */
+    if(!/^Raw profile type (exif|APP1)/i.test(key))return;
+    const hex=txt.replace(/^\s*\w+\s+\d+\s+/,'').replace(/[^0-9a-f]/gi,''),b=new Uint8Array(hex.length>>1);
+    for(let i=0;i<b.length;i++)b[i]=parseInt(hex.substr(i*2,2),16);
+    const at=TXT(b,0,6)==='Exif\0\0'?6:0;L(`  → 글자로 적힌 EXIF ${NUM(b.length)}바이트를 풀어 읽습니다`);
+    parseTiff(new DataView(b.buffer),at,R,L,'PNG Raw profile');
+  };
+  while(p+12<=u8.length){
+    const len=d.getUint32(p),tp=TXT(u8,p+4,4),o=p+8;
+    if(o+len>u8.length){L(`@${NUM(p)} ${CLEAN(tp)}: 길이 ${NUM(len)}가 파일을 벗어남 → 멈춥니다`);break}
+    if(tp==='IHDR'){R.w=d.getUint32(o);R.h=d.getUint32(o+4);L(`@${NUM(p)} IHDR: ${R.w}×${R.h}`)}
+    else if(tp==='eXIf'){L(`@${NUM(p)} eXIf: EXIF (${NUM(len)}바이트)`);parseTiff(d,TXT(u8,o,6)==='Exif\0\0'?o+6:o,R,L,'eXIf')}
+    else if(tp==='tEXt'||tp==='zTXt'||tp==='iTXt'){
+      let e=o;while(e<o+len&&u8[e])e++;const key=TXT(u8,o,e-o);keys.push(key);
+      L(`@${NUM(p)} ${tp}: "${CLEAN(key)}" (${NUM(len)}바이트)`);
+      try{
+        if(tp==='tEXt')rawProfile(key,TXT(u8,e+1,o+len-e-1));
+        else if(tp==='zTXt')rawProfile(key,TXT(await inflate(u8.subarray(e+2,o+len),'deflate'),0,1e7));
+        else{                                 /* iTXt: 키\0 압축여부 압축방식 언어\0 번역키\0 내용 */
+          const comp=u8[e+1];let q=e+3;while(q<o+len&&u8[q])q++;q++;while(q<o+len&&u8[q])q++;q++;
+          let body=u8.subarray(q,o+len);if(comp===1)body=await inflate(body,'deflate');
+          const t=UTF8(body,0,body.length);
+          if(key==='XML:com.adobe.xmp'||/<x:xmpmeta|<rdf:RDF/.test(t)){R.xmp=true;parseXmp(t,R,L)}else rawProfile(key,t);
+        }
+      }catch(err){L(`  (이 글자 조각은 풀지 못했습니다: ${err&&err.message||err})`)}
+    }
+    else if(tp==='tIME')L(`@${NUM(p)} tIME: 마지막 수정 ${d.getUint16(o)}-${p2(u8[o+2])}-${p2(u8[o+3])} ${p2(u8[o+4])}:${p2(u8[o+5])}`);
+    else if(tp==='IEND'){L(`@${NUM(p)} IEND(끝)`);if(p+12<u8.length){R.trailer=true;L(`  IEND 뒤에 ${NUM(u8.length-p-12)}바이트가 더 붙어 있음`)}break}
+    p=o+len+4;
+  }
+  const other=keys.filter(k=>k!=='XML:com.adobe.xmp'&&!/^Raw profile/i.test(k));
+  if(other.length)R.textKeys=other;
+}
+
+/* ----- WebP ----- */
+function parseWebp(d,u8,R,L){
+  L('[WebP 구조]');let p=12;
+  while(p+8<=u8.length){
+    const tp=TXT(u8,p,4),len=d.getUint32(p+4,true),o=p+8;
+    if(o+len>u8.length){L(`@${NUM(p)} ${CLEAN(tp)}: 길이 ${NUM(len)}가 파일을 벗어남 → 멈춥니다`);break}
+    if(tp==='VP8X'){R.w=1+(u8[o+4]|u8[o+5]<<8|u8[o+6]<<16);R.h=1+(u8[o+7]|u8[o+8]<<8|u8[o+9]<<16);L(`@${NUM(p)} VP8X: ${R.w}×${R.h}`)}
+    else if(tp==='EXIF'){L(`@${NUM(p)} EXIF (${NUM(len)}바이트)`);parseTiff(d,TXT(u8,o,6)==='Exif\0\0'?o+6:o,R,L,'WebP EXIF')}
+    else if(tp==='XMP '){L(`@${NUM(p)} XMP (${NUM(len)}바이트)`);parseXmp(UTF8(u8,o,len),R,L)}
+    else if(tp==='ANIM'){R.anim=true;L(`@${NUM(p)} ANIM: 움직이는 WebP`)}
+    else if(tp==='VP8 '&&!R.w&&len>=10){R.w=d.getUint16(o+6,true)&0x3FFF;R.h=d.getUint16(o+8,true)&0x3FFF;L(`@${NUM(p)} VP8: ${R.w}×${R.h}`)}
+    else if(tp==='VP8L'&&!R.w&&len>=5){const v=d.getUint32(o+1,true);R.w=(v&0x3FFF)+1;R.h=(v>>>14&0x3FFF)+1;L(`@${NUM(p)} VP8L: ${R.w}×${R.h}`)}
+    else L(`@${NUM(p)} ${CLEAN(tp)} (${NUM(len)}바이트)`);
+    p=o+len+(len&1);
+  }
+}
+
+/* ----- GIF: EXIF는 없고, 주석·XMP·장면 수만 확인 ----- */
+function parseGif(d,u8,R,L){
+  L('[GIF 구조]');R.w=d.getUint16(6,true);R.h=d.getUint16(8,true);L(`화면 크기 ${R.w}×${R.h}`);
+  let p=13,frames=0;if(u8[10]&0x80)p+=3*(1<<((u8[10]&7)+1));
+  const skip=()=>{while(p<u8.length&&u8[p])p+=u8[p]+1;p++};
+  let guard=0;
+  while(p<u8.length&&guard++<100000){
+    const b=u8[p];
+    if(b===0x3B)break;
+    if(b===0x21){
+      const lab=u8[p+1];
+      if(lab===0xFE){R.comment=true;L(`@${NUM(p)} 주석: ${CLEAN(UTF8(u8,p+3,Math.min(u8[p+2],60)))}`)}
+      else if(lab===0xFF){const id=TXT(u8,p+3,11);if(id==='XMP DataXMP'){R.xmp=true;L(`@${NUM(p)} XMP 꼬리표`);const e=findBytes(u8,'<?xpacket end',p);if(e>0)parseXmp(UTF8(u8,p+14,e-p),R,L)}}
+      p+=2;skip();
+    }else if(b===0x2C){frames++;const f=u8[p+9];p+=10;if(f&0x80)p+=3*(1<<((f&7)+1));p++;skip()}
+    else break;
+  }
+  R.frames=frames;L(`장면 ${frames}장`);
+}
+
+/* ----- HEIC/HEIF/AVIF: 상자(box) 구조 -----
+   meta 상자 안의 iinf(항목 목록)·iloc(항목이 파일 어디에 있는지)을 읽어 ‘Exif’ 항목과 XMP 항목을 직접 찾아갑니다.
+   화면 표시용으로 대표 이미지의 조각(타일)·크기·회전 정보도 함께 모읍니다(R.heic). */
+function parseIso(d,u8,R,L){
+  L('[HEIF 상자 구조]');const len=u8.length;
+  const boxes=(s,e,cb)=>{let p=s;while(p+8<=e){let sz=d.getUint32(p),h=8;const t=TXT(u8,p+4,4);if(sz===1){if(p+16>e)break;sz=d.getUint32(p+8)*4294967296+d.getUint32(p+12);h=16}else if(sz===0)sz=e-p;if(sz<h||p+sz>e)break;cb(t,p+h,p+sz,p);p+=sz}};
+  const be=(p,n)=>{let v=0;for(let i=0;i<n;i++)v=v*256+u8[p+i];return v};
+  const I={items:new Map(),props:[],assoc:new Map(),refs:[],pitm:0,idat:null};
+  const item=id=>{let it=I.items.get(id);if(!it){it={id,cm:0};I.items.set(id,it)}return it};
+  let meta=null;
+  boxes(0,len,(t,s,e,p)=>{L(`@${NUM(p)} ${CLEAN(t)} (${NUM(e-p)}바이트)`);if(t==='meta'&&!meta)meta=[s,e]});
+  if(!meta){L('meta 상자가 없음 → 숨은 정보 위치를 알 수 없어 파일 전체에서 EXIF 표시를 찾아봅니다');return null}
+  boxes(meta[0]+4,meta[1],(t,s,e)=>{
+    if(t==='pitm')I.pitm=u8[s]===0?d.getUint16(s+4):d.getUint32(s+4);
+    else if(t==='idat')I.idat=[s,e];
+    else if(t==='iinf'){
+      const v=u8[s];
+      boxes(s+4+(v===0?2:4),e,(t2,s2,e2)=>{
+        if(t2!=='infe')return;const v2=u8[s2];if(v2<2)return;
+        let q=s2+4;const id=v2===2?d.getUint16(q):d.getUint32(q);q+=v2===2?2:4;q+=2;
+        const it=item(id);it.type=TXT(u8,q,4);q+=4;
+        while(q<e2&&u8[q])q++;q++;let ct='';while(q<e2&&u8[q]){ct+=String.fromCharCode(u8[q]);q++}it.ctype=ct;
+      });
+    }else if(t==='iloc'){
+      const v=u8[s];let p=s+4;const offSz=u8[p]>>4,lenSz=u8[p]&15,baseSz=u8[p+1]>>4,idxSz=(v===1||v===2)?(u8[p+1]&15):0;p+=2;
+      const cnt=v<2?d.getUint16(p):d.getUint32(p);p+=v<2?2:4;
+      for(let i=0;i<cnt&&p+6<=e;i++){
+        const id=v<2?d.getUint16(p):d.getUint32(p);p+=v<2?2:4;
+        let cm=0;if(v===1||v===2){cm=d.getUint16(p)&15;p+=2}
+        p+=2;const bo=be(p,baseSz);p+=baseSz;const ec=d.getUint16(p);p+=2;const ext=[];
+        for(let k=0;k<ec&&p<=e;k++){p+=idxSz;const eo=be(p,offSz);p+=offSz;const el=be(p,lenSz);p+=lenSz;ext.push([bo+eo,el])}
+        const it=item(id);it.cm=cm;it.ext=ext;
+      }
+    }else if(t==='iref'){
+      const v=u8[s];
+      boxes(s+4,e,(t2,s2,e2)=>{let q=s2;const from=v===0?d.getUint16(q):d.getUint32(q);q+=v===0?2:4;const n=d.getUint16(q);q+=2;const to=[];for(let k=0;k<n&&q<e2;k++){to.push(v===0?d.getUint16(q):d.getUint32(q));q+=v===0?2:4}I.refs.push({type:t2,from,to})});
+    }else if(t==='iprp'){
+      boxes(s,e,(t2,s2,e2)=>{
+        if(t2==='ipco')boxes(s2,e2,(t3,s3,e3)=>{I.props.push({type:t3,s:s3,e:e3})});
+        else if(t2==='ipma'){
+          const v=u8[s2],fl=u8[s2+3];let q=s2+4;const n=d.getUint32(q);q+=4;
+          for(let i=0;i<n&&q<e2;i++){const id=v<1?d.getUint16(q):d.getUint32(q);q+=v<1?2:4;const ac=u8[q++],a=[];for(let k=0;k<ac;k++){if(fl&1){a.push(d.getUint16(q)&0x7FFF);q+=2}else{a.push(u8[q]&0x7F);q++}}I.assoc.set(id,a)}
+        }
+      });
+    }
+  });
+  /* 항목의 실제 바이트(파일 위치 방식 0, idat 방식 1 지원) */
+  const bytes=it=>{
+    if(!it||!it.ext||!it.ext.length)return null;const parts=[];let n=0;
+    for(const[o,l]of it.ext){
+      let s=o,end=len;if(it.cm===1){if(!I.idat)return null;s=I.idat[0]+o;end=I.idat[1]}else if(it.cm!==0)return null;
+      const ln=l||end-s;if(s<0||ln<=0||s+ln>len)return null;parts.push(u8.subarray(s,s+ln));n+=ln;
+    }
+    if(parts.length===1)return parts[0];const out=new Uint8Array(n);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out;
+  };
+  const propsOf=id=>(I.assoc.get(id)||[]).map(ix=>I.props[ix-1]).filter(Boolean);
+  const prop=(id,ty)=>propsOf(id).find(p=>p.type===ty);
+  const ispe=id=>{const p=prop(id,'ispe');return p?[d.getUint32(p.s+4),d.getUint32(p.s+8)]:null};
+  const kinds={};for(const it of I.items.values())kinds[it.type]=(kinds[it.type]||0)+1;
+  L(`meta: 항목 ${I.items.size}개 (${Object.keys(kinds).map(k=>CLEAN(k)+'×'+kinds[k]).join(', ')}) · 대표 이미지 항목 #${I.pitm}`);
+  /* EXIF 항목: 앞 4바이트가 ‘TIFF 머리말까지의 거리’ */
+  let found=false;
+  for(const it of I.items.values()){
+    if(it.type==='Exif'){
+      const b=bytes(it);if(!b||b.length<12){L(`Exif 항목 #${it.id}: 내용 위치를 읽지 못함`);continue}
+      let at=4+((b[0]<<24|b[1]<<16|b[2]<<8|b[3])>>>0);
+      const isT=o=>o+4<=b.length&&((b[o]===0x49&&b[o+1]===0x49&&b[o+2]===0x2A&&b[o+3]===0)||(b[o]===0x4D&&b[o+1]===0x4D&&b[o+2]===0&&b[o+3]===0x2A));
+      if(!isT(at)){at=-1;for(let o=0;o<Math.min(64,b.length-4);o++)if(isT(o)){at=o;break}}
+      L(`Exif 항목 #${it.id}: ${NUM(b.length)}바이트 · TIFF 머리말 +${at}`);
+      if(at>=0){found=true;parseTiff(new DataView(b.buffer,b.byteOffset,b.byteLength),at,R,L,'HEIF Exif 항목')}
+    }else if(it.type==='mime'&&/rdf\+xml|xmp/i.test(it.ctype||'')){
+      const b=bytes(it);if(b){L(`XMP 항목 #${it.id}: ${NUM(b.length)}바이트`);parseXmp(UTF8(b,0,b.length),R,L)}
+    }
+  }
+  if(!found&&!R.exif)L('Exif 항목이 없음');
+  if(I.refs.some(r=>r.type==='thmb'))R.isoThumb=true;
+  /* 대표 이미지 크기와 화면 표시 준비물 */
+  const pr=I.items.get(I.pitm);
+  if(pr){
+    const sz=ispe(pr.id);if(sz){R.w=sz[0];R.h=sz[1]}
+    L(`대표 이미지: 형식 ${CLEAN(pr.type||'?')}${sz?' · '+sz[0]+'×'+sz[1]:''}`);
+    if(pr.type==='hvc1'||pr.type==='grid'){
+      let tiles=[pr.id],rows=1,cols=1,ow=sz?sz[0]:0,oh=sz?sz[1]:0;
+      if(pr.type==='grid'){
+        const g=bytes(pr),ref=I.refs.find(r=>r.type==='dimg'&&r.from===pr.id);
+        if(g&&g.length>=8&&ref){const gv=(o,n)=>{let v=0;for(let i=0;i<n;i++)v=v*256+g[o+i];return v},big=g[1]&1;rows=g[2]+1;cols=g[3]+1;ow=gv(4,big?4:2);oh=gv(big?8:6,big?4:2);tiles=ref.to}else tiles=[];
+      }
+      const t0=tiles.length?I.items.get(tiles[0]):null,hv=t0&&prop(t0.id,'hvcC'),ts=t0&&ispe(t0.id);
+      const data=tiles.map(id=>bytes(I.items.get(id)));
+      if(hv&&ts&&tiles.length===rows*cols&&data.every(Boolean)){
+        const xf=propsOf(pr.id).filter(p=>p.type==='irot'||p.type==='imir').map(p=>p.type==='irot'?['rot',u8[p.s]&3]:['mir',u8[p.s]&1]);
+        /* 색 정보(colr 상자의 nclx): 있으면 디코더에 그대로 알려 줘서 색이 틀어지지 않게 합니다 */
+        const cl=[prop(pr.id,'colr'),prop(t0.id,'colr')].find(p=>p&&TXT(u8,p.s,4)==='nclx');let cs=null;
+        if(cl){const PR={1:'bt709',5:'bt470bg',6:'smpte170m',9:'bt2020',12:'smpte432'},TR={1:'bt709',6:'smpte170m',13:'iec61966-2-1',16:'pq',18:'hlg'},MX={0:'rgb',1:'bt709',5:'bt470bg',6:'smpte170m',9:'bt2020-ncl'};
+          const a=PR[d.getUint16(cl.s+4)],b=TR[d.getUint16(cl.s+6)],m=MX[d.getUint16(cl.s+8)];if(a&&b&&m)cs={primaries:a,transfer:b,matrix:m,fullRange:!!(u8[cl.s+10]&0x80)}}
+        R.heic={rows,cols,ow,oh,tw:ts[0],th:ts[1],hvcC:u8.subarray(hv.s,hv.e),tiles:data,xf,cs};
+        L(`조각(타일) ${cols}×${rows}개, 한 조각 ${ts[0]}×${ts[1]} · 회전/반전 ${xf.length?xf.map(x=>x.join(' ')).join(', '):'없음'} · 색 정보 ${cs?cs.matrix+(cs.fullRange?' 전체 범위':' 제한 범위'):'파일에 따로 없음'}`);
+      }else L('대표 이미지의 조각 정보를 다 찾지 못함 → 기기 디코더로 화면 표시는 어렵습니다');
+    }
+  }
+  return I;
+}
+/* HEVC 설정(hvcC)에서 코덱 이름 만들기. 예: hvc1.1.6.L93.B0 */
+function hevcCodec(c){
+  const ps=c[1]>>6,tier=c[1]>>5&1,idc=c[1]&31;let rev=0;
+  for(let i=0;i<32;i++){const bit=c[2+(i>>3)]>>(7-(i&7))&1;if(bit)rev+=Math.pow(2,i)}
+  const cons=[...c.subarray(6,12)];while(cons.length&&!cons[cons.length-1])cons.pop();
+  return'hvc1.'+['','A','B','C'][ps]+idc+'.'+rev.toString(16).toUpperCase()+'.'+(tier?'H':'L')+c[12]+(cons.length?'.'+cons.map(b=>b.toString(16).toUpperCase()).join('.'):'');
+}
+
+/* ----- [추가] ZIP 안의 첫 사진 꺼내기 -----
+   안드로이드는 사진 파일을 웹 페이지로 넘길 때 위치정보를 지웁니다. ZIP으로 묶으면 사진 내용을 건드릴 수 없어서
+   원본 그대로 점검할 수 있습니다. 저장(압축 안 함)과 deflate 압축만 지원합니다. */
+async function unzipFirstImage(buf){
+  const u8=new Uint8Array(buf),d=new DataView(buf),n=u8.length,bad=(code,msg)=>Object.assign(new Error(msg),{code});
+  let e=-1;for(let i=n-22;i>=Math.max(0,n-65557);i--)if(u8[i]===0x50&&u8[i+1]===0x4B&&u8[i+2]===5&&u8[i+3]===6){e=i;break}
+  if(e<0)throw bad('zip-bad','ZIP 목록을 찾지 못했습니다');
+  const cnt=d.getUint16(e+10,true);let p=d.getUint32(e+16,true);const list=[];
+  for(let i=0;i<cnt&&p+46<=n;i++){
+    if(d.getUint32(p,true)!==0x02014b50)break;
+    const flag=d.getUint16(p+8,true),nl=d.getUint16(p+28,true),raw=u8.subarray(p+46,p+46+nl);
+    let name=UTF8(raw,0,nl);if(!(flag&0x800)&&name.includes('\uFFFD')){try{name=new TextDecoder('euc-kr').decode(raw)}catch(_){}}
+    list.push({name,flag,method:d.getUint16(p+10,true),csz:d.getUint32(p+20,true),usz:d.getUint32(p+24,true),lho:d.getUint32(p+42,true)});
+    p+=46+nl+d.getUint16(p+30,true)+d.getUint16(p+32,true);
+  }
+  const files=list.filter(f=>!f.name.endsWith('/')&&!/^__MACOSX\//.test(f.name)&&f.usz>0);
+  const isImgName=f=>{const x=/\.([a-z0-9]+)$/i.exec(f.name);return!!(x&&EXT2KIND[x[1].toLowerCase()]&&EXT2KIND[x[1].toLowerCase()]!=='zip')};
+  const order=files.filter(isImgName).concat(files.filter(f=>!isImgName(f))).slice(0,8);
+  if(!order.length)throw bad('zip-empty','ZIP 안에 파일이 없습니다');
+  let last=null;
+  for(const f of order){
+    if(f.flag&1){last=bad('zip-enc','암호가 걸린 ZIP은 열 수 없습니다');continue}
+    if(f.csz===0xFFFFFFFF||f.usz===0xFFFFFFFF||f.lho===0xFFFFFFFF){last=bad('zip-64','4GB가 넘는 ZIP(ZIP64)은 열 수 없습니다');continue}
+    if(f.lho+30>n||d.getUint32(f.lho,true)!==0x04034b50){last=bad('zip-bad','ZIP 안의 파일 위치가 잘못되어 있습니다');continue}
+    const s=f.lho+30+d.getUint16(f.lho+26,true)+d.getUint16(f.lho+28,true),comp=u8.subarray(s,s+f.csz);
+    let out;
+    if(f.method===0)out=comp.slice();
+    else if(f.method===8){try{out=await inflate(comp,'deflate-raw')}catch(err){last=bad(err.code||'zip-bad',err.message||'압축을 풀지 못했습니다');continue}}
+    else{last=bad('zip-method','이 ZIP은 지원하지 않는 방식으로 압축되어 있습니다');continue}
+    const k=sniff(out).type;
+    if(KMIME[k])return{name:f.name.split('/').pop(),bytes:out,total:files.length,images:files.filter(isImgName).length||1};
+    last=bad('zip-noimg','ZIP 안에서 사진을 찾지 못했습니다');
+  }
+  throw last||bad('zip-noimg','ZIP 안에서 사진을 찾지 못했습니다');
+}
+
+/* ----- 한 파일 분석 ----- */
+async function inspect(buf,sn,L){
+  const u8=new Uint8Array(buf),d=new DataView(buf),R={type:sn.type,label:sn.label,parsed:false,exif:false};
+  if(u8.length<12)return R;
+  try{
+    if(sn.type==='jpeg'){R.parsed=true;parseJpeg(d,u8,R,L)}
+    else if(sn.type==='png'){R.parsed=true;await parsePng(d,u8,R,L)}
+    else if(sn.type==='webp'){R.parsed=true;parseWebp(d,u8,R,L)}
+    else if(sn.type==='gif'){R.parsed=true;parseGif(d,u8,R,L)}
+    else if(sn.type==='bmp'){R.parsed=true;R.w=Math.abs(d.getInt32(18,true));R.h=Math.abs(d.getInt32(22,true));L('[BMP]');L(`크기 ${R.w}×${R.h} · 이 형식에는 EXIF가 들어가지 않습니다`)}
+    else if(sn.type==='tiff'){R.parsed=true;L('[TIFF 구조]');parseTiff(d,0,R,L,'TIFF 파일');if(R.tw&&R.th){R.w=R.tw;R.h=R.th}}
+    else if(sn.type==='heic'||sn.type==='avif'){
+      R.parsed=true;const I=parseIso(d,u8,R,L);
+      if(!R.exif){                           /* 상자 구조로 못 찾았으면 파일 전체에서 ‘Exif\0\0 + TIFF 머리말’을 찾아봅니다 */
+        for(let i=findBytes(u8,'Exif\0\0',0);i>=0;i=findBytes(u8,'Exif\0\0',i+1)){
+          const t=TXT(u8,i+6,4);if(t==='II*\0'||t==='MM\0*'){L(`@${NUM(i)}: 파일을 훑어 EXIF 표시를 찾음`);parseTiff(d,i+6,R,L,'훑어 찾은 EXIF');if(R.exif)break}
+        }
+        if(!R.exif&&I)L('이 파일에는 EXIF가 없습니다');
+      }
+    }
+  }catch(err){L(`(분석 중 오류: ${err&&err.message||err})`)}
+  return R;
+}
+/*==PARSER-END==*/
+
+/* ---------- [추가] 파일 읽기: 여러 방법으로, 비어 있으면 잠깐 기다렸다 다시 ----------
+   갤러리가 넘겨준 파일이 처음에는 0바이트로 읽히거나(클라우드 사진, 아직 준비 안 된 임시 파일),
+   한 가지 방법으로는 읽기에 실패하는 경우가 있어 네 가지 방법을 차례로 써 봅니다. */
+async function readBytes(f){
+  const ways=[
+    ['arrayBuffer',()=>f.arrayBuffer()],
+    ['Response',()=>new Response(f).arrayBuffer()],
+    ['FileReader',()=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error||new Error('FileReader'));r.readAsArrayBuffer(f)})],
+    ['stream',async()=>{const rd=f.stream().getReader(),parts=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length}const u=new Uint8Array(n);let o=0;for(const p of parts){u.set(p,o);o+=p.length}return u.buffer}]
+  ];
+  let err=null;
+  for(let round=0;round<3;round++){
+    for(const[how,fn]of ways){try{const b=await fn();if(b&&b.byteLength>0)return{buf:b,how:how+(round?` (${round+1}번째 시도)`:'')}}catch(e){err=e}}
+    await sleep(300+round*400);
+  }
+  throw Object.assign(new Error(err?'read':'empty'),{code:err?'read':'empty',cause:err});
+}
+
+/* ---------- [추가] HEIC 화면 표시: 기기의 HEVC 디코더(WebCodecs) 사용 ----------
+   Chrome은 HEIC를 직접 열지 못합니다. 대신 HEIC 안의 이미지 조각(타일)은 HEVC 영상 한 장면과 같은 형식이라,
+   휴대폰에 들어 있는 HEVC 디코더에 조각을 하나씩 넣어 그림으로 받아 이어 붙입니다.
+   디코더가 없거나 실패하면 예외를 던지고, 그때는 숨은 정보만 점검하는 방식으로 넘어갑니다. */
+function turn(c,kind,v){
+  const o=document.createElement('canvas'),sw=kind==='rot'&&(v&1);o.width=sw?c.height:c.width;o.height=sw?c.width:c.height;const x=o.getContext('2d');
+  if(kind==='rot'){                               /* irot: 시계 반대 방향으로 v×90° */
+    if(v===1){x.translate(0,o.height);x.rotate(-Math.PI/2)}else if(v===2){x.translate(o.width,o.height);x.rotate(Math.PI)}else if(v===3){x.translate(o.width,0);x.rotate(Math.PI/2)}
+  }else if(v===0){x.translate(o.width,0);x.scale(-1,1)}   /* imir 0: 세로축 기준(좌우) 뒤집기 */
+  else{x.translate(0,o.height);x.scale(1,-1)}             /* imir 1: 가로축 기준(상하) 뒤집기 */
+  x.drawImage(c,0,0);return o;
+}
+/* 조각(타일)들을 영상 디코더로 풀어 한 장으로 이어 붙입니다.
+   plan = {rows, cols, tw, th(조각 크기), ow, oh(완성 크기), tiles[조각 바이트], desc(디코더 설정값), xf[회전·반전], cs(색 정보, 없으면 생략)}
+   cands = 시도해 볼 코덱 이름들. 앞에서부터 이 기기가 지원하는 첫 번째를 씁니다. */
+async function decodeTiles(plan,cands,max){
+  if(!('VideoDecoder'in window)||!('EncodedVideoChunk'in window))throw new Error('이 브라우저에는 영상 디코더 기능(WebCodecs)이 없음');
+  let cfg=null;
+  for(const codec of cands){
+    try{const q={codec,description:plan.desc,optimizeForLatency:true};if(plan.cs)q.colorSpace=plan.cs;      /* 파일에 적힌 색 정보가 있으면 그대로 따르게 함 */
+      const r=await VideoDecoder.isConfigSupported(q);if(r&&r.supported){cfg=q;break}}catch(e){}
+  }
+  if(!cfg)throw new Error('이 기기·브라우저는 이 영상 형식의 디코딩을 지원하지 않음 ('+cands[0]+')');
+  const ow=plan.ow||plan.cols*plan.tw,oh=plan.oh||plan.rows*plan.th,k=Math.min(1,max/Math.max(ow,oh));
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(ow*k));c.height=Math.max(1,Math.round(oh*k));
+  const x=c.getContext('2d');x.imageSmoothingQuality='high';
+  let got=0,err=null;
+  const dec=new VideoDecoder({
+    output:f=>{try{
+      const i=Math.round(f.timestamp/1000),r=Math.floor(i/plan.cols),cl=i%plan.cols;
+      /* 조각 사이에 틈이 생기지 않도록 양 끝을 각각 반올림해 맞춥니다 */
+      const x0=Math.round(cl*plan.tw*k),y0=Math.round(r*plan.th*k),x1=Math.round((cl+1)*plan.tw*k),y1=Math.round((r+1)*plan.th*k);
+      x.drawImage(f,0,0,plan.tw,plan.th,x0,y0,x1-x0,y1-y0);got++;
+    }catch(e){err=e}finally{try{f.close()}catch(_){}}},
+    error:e=>{err=e}
+  });
+  dec.configure(cfg);
+  plan.tiles.forEach((t,i)=>dec.decode(new EncodedVideoChunk({type:'key',timestamp:i*1000,data:t})));
+  await dec.flush();try{dec.close()}catch(_){}
+  if(err)throw err;if(got!==plan.tiles.length)throw new Error(`조각 ${plan.tiles.length}개 중 ${got}개만 풀림`);
+  let out=c;for(const[kind,v]of plan.xf)out=turn(out,kind,v);
+  const sw=plan.xf.filter(t=>t[0]==='rot'&&(t[1]&1)).length%2===1;
+  return{c:out,W:sw?oh:ow,H:sw?ow:oh};
+}
+/* HEIC용: 파일에 적힌 HEVC 설정 그대로 → 안 되면 일반(Main) 프로파일 이름으로 다시 시도 */
+const decodeHeic=(plan,max)=>decodeTiles({...plan,desc:plan.hvcC},[hevcCodec(plan.hvcC),'hvc1.1.6.L'+(plan.hvcC[12]||93)+'.B0','hvc1.1.6.L153.B0'],max);
+
+const exifDt=s=>{const m=/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)/.exec(s||'');return m?`${+m[1]}. ${+m[2]}. ${+m[3]}. ${m[4]}:${m[5]}`:''};
+
+/* ---------- zoomable canvas viewer ---------- */
+const cv=$('#cv'),cx=cv.getContext('2d');
+let SRC={w:0,h:0,live:false,draw(){}};
+const V={s:1,x:0,y:0,fit:true};
+let CW=0,CH=0,DPR=1,dirty=true;
+const HOOK={down(){},move(){},up(){},cancel(){},paint(){}};
+const ptrs=new Map();let pinch=null,active=false;
+const fitScale=()=>SRC.w&&CW?Math.min(CW/SRC.w,CH/SRC.h):1;
+function fitView(){V.s=fitScale();V.x=(CW-SRC.w*V.s)/2;V.y=(CH-SRC.h*V.s)/2;V.fit=true;dirty=true}
+function sizeCanvas(){const r=cv.getBoundingClientRect();if(!r.width||!r.height)return;DPR=Math.min(window.devicePixelRatio||1,3);CW=r.width;CH=r.height;cv.width=Math.round(CW*DPR);cv.height=Math.round(CH*DPR);if(V.fit)fitView();dirty=true}
+function stageFor(part){if(!SRC.w)return;const st=cv.parentElement,max=Math.min(window.innerHeight*(part||.6),640);st.style.height=Math.round(Math.max(220,Math.min(max,st.clientWidth*SRC.h/SRC.w)))+'px';V.fit=true;sizeCanvas()}
+function zoomAt(sx,sy,k){const f=fitScale(),ns=Math.max(f*.6,Math.min(V.s*k,Math.max(f*12,6))),kk=ns/V.s;V.x=sx-(sx-V.x)*kk;V.y=sy-(sy-V.y)*kk;V.s=ns;V.fit=false;dirty=true}
+const toImg=(sx,sy)=>({x:(sx-V.x)/V.s,y:(sy-V.y)/V.s});
+const toScr=p=>({x:p.x*V.s+V.x,y:p.y*V.s+V.y});
+const _pos=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+cv.addEventListener('pointerdown',e=>{
+  if(!SRC.w)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  const p=_pos(e);ptrs.set(e.pointerId,p);
+  if(ptrs.size===1){active=true;HOOK.down(p)}
+  else if(ptrs.size===2){if(active){HOOK.cancel();active=false}const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2}}
+  e.preventDefault();
+});
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;const p=_pos(e);ptrs.set(e.pointerId,p);
+  if(pinch&&ptrs.size>=2){const[a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y)||1,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;V.x+=mx-pinch.x;V.y+=my-pinch.y;zoomAt(mx,my,d/pinch.d);pinch={d,x:mx,y:my};return}
+  if(active)HOOK.move(p);
+});
+const _end=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(active&&ptrs.size===0){active=false;HOOK.up()}};
+cv.addEventListener('pointerup',_end);cv.addEventListener('pointercancel',_end);
+cv.addEventListener('wheel',e=>{if(!SRC.w||!(e.ctrlKey||e.metaKey))return;e.preventDefault();const p=_pos(e);zoomAt(p.x,p.y,Math.exp(-e.deltaY*.01))},{passive:false});
+function _frame(){
+  if(dirty||SRC.live){dirty=false;cx.setTransform(DPR,0,0,DPR,0,0);cx.fillStyle='#0b0d12';cx.fillRect(0,0,CW,CH);
+    if(SRC.w){cx.save();cx.translate(V.x,V.y);cx.scale(V.s,V.s);cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';try{SRC.draw(cx)}catch(e){}cx.restore();HOOK.paint(cx)}}
+  requestAnimationFrame(_frame);
+}
+const _ro=new ResizeObserver(()=>sizeCanvas());_ro.observe(cv);sizeCanvas();requestAnimationFrame(_frame);
+let base=null,out=null,octx=null,mos=null,pattern=null,ops=[],tool='rect',style='mosaic',brush=30,cur=null,sample=true,outSize=0,info=null;
+/* [추가] locked: 화면에 원래 크기로 그리지 못해(썸네일만 보이거나 아예 못 그림) 가리기·저장을 막아 둔 상태
+          outFmt/outQ: 저장 형식과 화질 */
+let locked=false,outFmt='jpeg',outQ=92;
+const ANDROID=/Android/i.test(navigator.userAgent||'');
+
+/* ---------- redaction ---------- */
+function strokeOp(o,from){
+  const P=o.pts,s=Math.max(0,from);octx.save();octx.lineCap=octx.lineJoin='round';octx.lineWidth=o.r*2;octx.strokeStyle=o.st==='black'?'#000':pattern;
+  octx.beginPath();octx.moveTo(P[s].x,P[s].y);for(let i=s+1;i<P.length;i++)octx.lineTo(P[i].x,P[i].y);if(P.length-s<2)octx.lineTo(P[s].x+.01,P[s].y+.01);octx.stroke();octx.restore();
+}
+function applyOp(o){
+  if(o.t==='brush'){strokeOp(o,0);return}
+  octx.save();if(o.st==='black'){octx.fillStyle='#000';octx.fillRect(o.x,o.y,o.w,o.h)}else{octx.beginPath();octx.rect(o.x,o.y,o.w,o.h);octx.clip();octx.drawImage(mos,0,0)}octx.restore();
+}
+function rebuild(){octx.clearRect(0,0,out.width,out.height);octx.drawImage(base,0,0);ops.filter(o=>o.st!=='black').forEach(applyOp);ops.filter(o=>o.st==='black').forEach(applyOp);dirty=true}
+function setImage(c){
+  base=c;out=document.createElement('canvas');out.width=c.width;out.height=c.height;octx=out.getContext('2d');
+  const b=Math.max(10,Math.round(Math.max(c.width,c.height)/60)),sw=Math.ceil(c.width/b),sh=Math.ceil(c.height/b),sm=document.createElement('canvas');
+  sm.width=sw;sm.height=sh;const sx=sm.getContext('2d');sx.imageSmoothingQuality='high';sx.drawImage(c,0,0,sw,sh);
+  mos=document.createElement('canvas');mos.width=c.width;mos.height=c.height;const mx=mos.getContext('2d');mx.imageSmoothingEnabled=false;mx.drawImage(sm,0,0,sw*b,sh*b);
+  pattern=octx.createPattern(mos,'no-repeat');ops=[];rebuild();
+  SRC={w:c.width,h:c.height,live:false,draw(x){x.drawImage(out,0,0)}};stageFor(.56);fitView();
+}
+/* [추가] 사진을 그릴 수 없을 때: 사진 자리를 비우고 안내만 보여 줍니다 */
+function clearImage(){base=out=octx=mos=pattern=null;ops=[];SRC={w:0,h:0,live:false,draw(){}};cv.parentElement.style.height='';V.fit=true;sizeCanvas();dirty=true}
+function pushOp(o){ops.push(o);if(o.st!=='black'&&ops.some(q=>q.st==='black'))rebuild();else if(o.t==='rect')applyOp(o);dirty=true;upd()}
+HOOK.down=p=>{
+  if(locked){toast('작은 미리보기만 보이는 상태라 가리기를 쓸 수 없어요');return}
+  const q=toImg(p.x,p.y);
+  if(tool==='rect')cur={t:'rect',st:style,x0:q.x,y0:q.y,x1:q.x,y1:q.y};
+  else{cur={t:'brush',st:style,r:brush/2/V.s,pts:[q]};strokeOp(cur,0);dirty=true}};
+HOOK.move=p=>{if(!cur)return;const q=toImg(p.x,p.y);if(cur.t==='rect'){cur.x1=q.x;cur.y1=q.y}else{cur.pts.push(q);strokeOp(cur,cur.pts.length-2)}dirty=true};
+HOOK.up=()=>{if(!cur)return;const c=cur;cur=null;
+  if(c.t==='rect'){const x=Math.max(0,Math.min(c.x0,c.x1)),y=Math.max(0,Math.min(c.y0,c.y1)),w=Math.min(SRC.w,Math.max(c.x0,c.x1))-x,h=Math.min(SRC.h,Math.max(c.y0,c.y1))-y;
+    if(w*V.s>8&&h*V.s>8)pushOp({t:'rect',st:c.st,x,y,w,h});else toast('끌어서 가릴 범위를 표시하세요')}
+  else pushOp(c);dirty=true};
+HOOK.cancel=()=>{if(cur&&cur.t==='brush')rebuild();cur=null;dirty=true};
+HOOK.paint=x=>{if(cur&&cur.t==='rect'){const a=toScr({x:cur.x0,y:cur.y0}),b=toScr({x:cur.x1,y:cur.y1});x.fillStyle='rgba(255,255,255,.22)';x.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);x.setLineDash([6,4]);x.lineWidth=2;x.strokeStyle='#fff';x.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);x.setLineDash([])}};
+function upd(){$('#hint').textContent=locked?'이 사진은 화면에 원래 크기로 그릴 수 없어 가리기와 사본 저장을 쓸 수 없어요. 숨은 정보는 아래에서 확인하세요.':ops.length?`가린 곳 ${ops.length}군데 · 두 손가락으로 확대하면 더 정확히 가릴 수 있어요`:'가릴 곳을 한 손가락으로 끌어 표시하세요. 두 손가락으로 확대·이동할 수 있어요.';$('#result').hidden=true}
+
+/* ---------- findings ---------- */
+const coord=g=>`${g.lat>=0?'북위':'남위'} ${Math.abs(g.lat).toFixed(5)}°, ${g.lon>=0?'동경':'서경'} ${Math.abs(g.lon).toFixed(5)}°`;
+const GUIDE='<button type="button" class="btn" data-act="guide">원본까지 확인하는 방법</button>';
+function renderInfo(){
+  const ex=info.ex,rows=[],tags=[];
+  const add=(lv,k,v,sub)=>rows.push(`<div class="${lv}"><i></i><dt>${k}</dt><dd>${v}${sub?`<small>${sub}</small>`:''}</dd></div>`);
+  /* [변경] 위치 줄: ① 좌표 있음 ② 위치 칸은 있는데 0으로 지워짐 ③ 위치 칸 없음.
+     안드로이드에서 사진을 그냥 고른 경우(ZIP이 아닌 경우)에는 ②③이 ‘원본에 위치가 없다’는 뜻이 아니므로 그 점을 알립니다. */
+  const unsure=!sample&&ANDROID&&!info.zip;
+  let locW=false;
+  if(ex.gps){
+    const q=ex.gps.lat.toFixed(6)+','+ex.gps.lon.toFixed(6);
+    add('r','촬영 위치',esc(coord(ex.gps))+(typeof ex.gps.alt==='number'?` · 고도 ${Math.round(ex.gps.alt)}m`:''),`<a href="https://www.google.com/maps?q=${q}" target="_blank" rel="noopener">지도에서 이 위치 확인</a>${ex.gps.src==='XMP'?' · XMP 꼬리표에서 찾음':''}${ex.gpsTime?'<br>GPS 시각 '+esc(ex.gpsTime):''}`);
+    tags.push('<span class="r">위치정보 있음</span>');
+  }else if(ex.gpsZero||ex.gpsZeroXmp){
+    locW=true;
+    add('w','촬영 위치','위치 칸이 0으로 지워져 있음','위치를 적는 칸은 있는데 값이 비어 있어요. 안드로이드가 사진을 넘겨줄 때 위치를 지운 흔적으로 보입니다. 원본에는 위치가 들어 있을 수 있어요.'+GUIDE);
+    tags.push('<span>위치가 지워진 채 넘어옴</span>');
+  }else if(unsure){
+    locW=true;
+    add('w','촬영 위치','넘겨받은 파일에는 위치정보 없음','안드로이드는 웹 페이지로 사진을 넘길 때 위치정보를 빼고 줍니다. 그래서 원본에 위치가 들어 있어도 여기서는 안 보일 수 있어요.'+GUIDE);
+    tags.push('<span>위치: 넘겨받은 파일 기준 없음</span>');
+  }else{
+    add('g','촬영 위치','위치정보 없음',info.zip?'ZIP 안의 원본을 그대로 점검한 결과입니다.':(ex.gpsBad?'좌표 칸에 범위를 벗어난 값이 들어 있어 좌표로 보지 않았어요.':''));
+    tags.push('<span class="g">위치정보 없음</span>');
+  }
+  if(ex.place){add('r','장소 이름',esc(ex.place),'글자로 적힌 장소 정보입니다.');tags.push('<span class="r">장소 이름</span>')}
+  const dt=exifDt(ex.dto||ex.dt);
+  if(dt){add('w','촬영 일시',esc(dt));tags.push('<span>촬영 일시</span>')}else add('','촬영 일시','없음');
+  const dev=[ex.make,ex.model].filter(Boolean).join(' ');
+  if(dev){add('w','촬영 기기',esc(dev),ex.software?'소프트웨어 '+esc(ex.software):'');tags.push('<span>기기 정보</span>')}else add('','촬영 기기','없음');
+  const idv=[ex.serial&&'기기 일련번호 '+ex.serial,ex.owner&&'소유자 '+ex.owner,ex.uid&&'사진 고유번호 '+ex.uid].filter(Boolean);
+  if(idv.length){add('r','식별 정보',esc(idv.join(' · ')),'기기나 사람을 특정할 수 있는 값입니다.');tags.push('<span class="r">식별 정보</span>')}
+  const shot=[ex.lens,ex.fnum?'f/'+(+ex.fnum).toFixed(1):'',ex.expo?(ex.expo<1?'1/'+Math.round(1/ex.expo)+'초':ex.expo+'초'):'',ex.iso?'ISO '+ex.iso:'',ex.focal?(+ex.focal).toFixed(1)+'mm':''].filter(Boolean).join(' · ');
+  if(shot)add('w','촬영 설정',esc(shot));
+  if(ex.thumb){add('r','내장 썸네일','있음','원본의 작은 사본이 파일 안에 따로 들어 있어요. 다른 앱에서 가려도 여기엔 원래 모습이 남을 수 있습니다.');tags.push('<span class="r">내장 썸네일</span>')}
+  if(ex.motion){add('r','모션 포토','짧은 동영상이 함께 들어 있음','사진을 찍기 전후의 영상과 소리가 파일 뒤에 붙어 있어요. 저장한 사본에는 따라가지 않습니다.');tags.push('<span class="r">모션 포토</span>')}
+  const etc=[ex.xmp&&'XMP 편집 기록',ex.tool&&'만든 프로그램 '+ex.tool,ex.maker&&'제조사 메모',ex.mpf&&'추가 이미지(MPF)',ex.iptc&&'IPTC 설명',(ex.comment||ex.ucomment)&&'주석',ex.desc&&'설명 '+ex.desc,ex.artist&&'작성자 '+ex.artist,ex.copyright&&'저작권 '+ex.copyright,ex.textKeys&&'글자 꼬리표('+ex.textKeys.slice(0,4).join(', ')+')',ex.trailer&&!ex.motion&&'파일 끝의 덧붙은 데이터',ex.isoThumb&&'미리보기용 작은 이미지'].filter(Boolean);
+  if(etc.length)add('w','그 밖의 꼬리표',esc(etc.join(', ')));
+  /* [추가] 실제 형식과 확장자·형식 표시가 다른 경우 알려 줍니다 */
+  const want=EXT2KIND[(/\.([a-z0-9]+)$/i.exec(info.name||'')||[])[1]?.toLowerCase()||''];
+  const mism=!sample&&want&&want!=='zip'&&ex.type&&want!==ex.type;
+  add(mism?'w':'','파일',esc(info.name||'(이름 없음)'),`${ex.label||''}${info.W&&info.H?' · '+info.W+'×'+info.H:''}${info.size?' · '+fmtBytes(info.size):''}${mism?'<br>확장자는 '+esc(KIND[want])+'인데 실제 내용은 '+esc(ex.label)+'입니다.':''}${info.zip?'<br>ZIP ‘'+esc(info.zip)+'’ 안에서 꺼냄':''}${ex.frames>1||ex.anim?'<br>움직이는 그림입니다. 사본에는 첫 장면만 담깁니다.':''}`);
+  $('#rows').innerHTML=rows.join('');$('#tags').innerHTML=tags.join('');
+  const n=rows.filter(r=>/class="[rw]"/.test(r)).length-(locW?1:0);
+  $('#band').dataset.lv=ex.gps?'risk':'ok';
+  $('#themeMeta').content=ex.gps?'#b3301c':'#00463c';
+  $('#verdict').textContent=ex.gps?'촬영 위치가 들어 있어요'
+    :locW?(n?`넘겨받은 파일에 위치는 없고, 숨은 정보 ${n}가지가 남아 있어요`:'넘겨받은 파일에서는 숨은 정보를 찾지 못했어요')
+    :n?`위치는 없지만 숨은 정보 ${n}가지가 남아 있어요`:'숨은 정보가 발견되지 않았어요';
+  const Lm=Math.max(info.W||0,info.H||0);$('#sizeNote').textContent=Lm?`크게 = 긴 변 ${Math.min(Lm,3200)}px${Lm>3200?' (원본 '+Lm+'px에서 줄임)':''} · 보통 = 2048px · 작게 = 1280px`:'';
+}
+/* [추가] 사진 자리 위 안내(그릴 수 없는 형식) */
+function setNoView(msg,full){const b=$('#noview');b.hidden=!msg;b.classList.toggle('full',!!full);$('#noviewT').textContent=msg||''}
+
+/* ---------- [변경] 파일 열기 ----------
+   순서: ① 바이트 읽기(여러 방법) → ② 시그니처로 실제 형식 판별(ZIP이면 안의 사진을 꺼냄) → ③ 숨은 정보 분석
+        → ④ 화면에 그리기(브라우저 디코더 → HEIC는 기기 HEVC 디코더 → 내장 썸네일) → ⑤ 결과 표시
+   어느 단계에서 멈추든 ‘상세 파싱 결과’에 어디까지 갔는지 남깁니다. */
+const SRCNAME={gallery:'‘갤러리’ 버튼',raw:'‘원본 파일’ 버튼',drop:'끌어다 놓기',paste:'붙여넣기'};
+let opening=false;
+async function openFile(f,src){
+  if(opening)return;opening=true;
+  const LG=[],L=s=>LG.push(s),showLog=()=>{$('#dbg').textContent=LG.join('\n')};
+  try{
+    toast('사진을 읽는 중…',60000);
+    L('[파일]');L(`이름: ${f.name||'(이름 없음)'}`);L(`브라우저가 알려준 형식: ${f.type||'(비어 있음)'} · 크기: ${NUM(f.size)}바이트`);L(`고른 방법: ${SRCNAME[src]||src}`);
+    let buf;
+    try{const r=await readBytes(f);buf=r.buf;L(`읽은 방법: ${r.how} · 실제로 읽은 크기: ${NUM(buf.byteLength)}바이트${f.size!==buf.byteLength?' (알려준 크기와 다름)':''}`)}
+    catch(e){
+      L(e.code==='empty'?'→ 네 가지 방법으로 세 번씩 읽었지만 내용이 0바이트입니다':'→ 읽기 실패: '+(e.cause&&e.cause.message||e.message));showLog();
+      toast(e.code==='empty'?'사진 파일이 비어 있어요(0바이트). 클라우드에만 있는 사진이면 갤러리에서 먼저 내려받은 뒤 다시 고르거나, ‘원본 파일’로 열어 주세요.':'사진 파일을 읽지 못했어요. ‘원본 파일’ 버튼으로 다시 열어 주세요.',7000);
+      return;
+    }
+    let u8=new Uint8Array(buf),sn=sniff(u8),name=f.name||'',zip='';
+    L(`시그니처: ${HEX(u8,0,12)} → ${sn.label}${sn.brand?' ('+sn.brand+')':''}`);
+    if(sn.type==='zip'){
+      try{
+        const z=await unzipFirstImage(buf);zip=name||'ZIP';name=z.name;buf=z.bytes.buffer;u8=z.bytes;sn=sniff(u8);
+        L(`ZIP 안의 파일 ${z.total}개 중 ‘${z.name}’을(를) 꺼냈습니다 (${NUM(u8.length)}바이트)`);L(`꺼낸 파일의 시그니처: ${HEX(u8,0,12)} → ${sn.label}${sn.brand?' ('+sn.brand+')':''}`);
+        if(z.images>1)toast(`ZIP 안의 사진 ${z.images}장 중 첫 번째를 열었어요`,3500);
+      }catch(e){L('→ ZIP 열기 실패: '+e.message);showLog();toast(e.message+'.',5000);return}
+    }
+    /* 확장자·형식 표시와 실제 내용 비교 */
+    const extm=/\.([a-z0-9]+)$/i.exec(name),ext=extm?extm[1].toLowerCase():'';
+    L(`확장자: ${ext?'.'+ext:'(없음)'}${ext&&EXT2KIND[ext]?(EXT2KIND[ext]===sn.type?' → 실제 내용과 일치':' → 실제 내용('+sn.label+')과 다름. 실제 내용 기준으로 처리합니다'):''}`);
+    if(!KMIME[sn.type]){
+      showLog();
+      toast(sn.type==='video'?'동영상 파일이에요. 사진 파일을 골라 주세요.':sn.type==='pdf'?'PDF 문서예요. 사진 파일을 골라 주세요.':'사진 파일로 보이지 않아요. JPG·PNG·WebP·HEIC·GIF·BMP·AVIF·TIFF 파일을 골라 주세요.',5000);
+      return;
+    }
+    if(!ext||!EXT2KIND[ext])name=(name||'이름 없는 사진')+'.'+sn.ext;       /* 이름·확장자가 없으면 화면에 보일 이름을 붙여 줌 */
+    L('');const ex=await inspect(buf,sn,L);
+    /* ④ 화면에 그리기 */
+    const blob=new Blob([buf],{type:sn.mime});
+    let img=null,how='',lock=false,note='';
+    try{img=await loadImg(blob,3200);how='브라우저 기본 디코더'}catch(e){}
+    if(!img&&ex.heic){try{img=await decodeHeic(ex.heic,3200);how='기기 HEVC 디코더(WebCodecs)'}catch(e){L('HEIC 화면 표시 실패: '+(e&&e.message||e))}}
+    if(!img&&ex.thumbBytes){
+      try{img=await loadImg(new Blob([ex.thumbBytes],{type:'image/jpeg'}),3200);how='파일 안의 내장 썸네일';lock=true;
+        note=`${sn.label} 사진은 이 브라우저가 화면에 그리지 못해, 파일 안의 작은 썸네일만 보여 드려요. 숨은 정보 점검은 원본 파일 기준입니다.`}catch(e){}
+    }
+    L('');L('[화면 표시]');L(img?`${how}로 표시 (${img.c.width}×${img.c.height})`:'이 브라우저에서는 화면에 그릴 수 없음 → 숨은 정보만 점검');
+    sample=false;$('#exNote').hidden=true;locked=lock||!img;
+    info={name,size:u8.length,W:(!lock&&img&&img.W)||ex.w||0,H:(!lock&&img&&img.H)||ex.h||0,ex,src,zip};
+    if(img){setImage(img.c);setNoView(note,false)}
+    else{clearImage();setNoView(`${sn.label} 사진은 이 브라우저가 화면에 그리지 못해요. 숨은 정보 점검은 마쳤습니다. 사본을 만들려면 갤러리에서 JPG로 바꿔 저장한 뒤 다시 열어 주세요.`,true)}
+    renderInfo();upd();showLog();
+    toast(img&&!lock?'점검을 마쳤어요':'숨은 정보 점검을 마쳤어요. 이 형식은 화면 표시와 사본 저장이 안 돼요.',img&&!lock?2800:5500);
+  }catch(e){
+    L('→ 처리 중 오류: '+(e&&e.message||e));showLog();toast('사진을 처리하지 못했어요. ‘상세 파싱 결과’를 확인해 주세요.',5000);
+  }finally{opening=false}
+}
+async function onPick(e){
+  const input=e.target,f=input.files&&input.files[0];
+  if(!f)return;
+  try{await openFile(f,input.id==='file'?'gallery':'raw')}finally{input.value=''}
+}
+$('#file').addEventListener('change',onPick);
+$('#rawFile').addEventListener('change',onPick);
+/* [추가] 끌어다 놓기 · 붙여넣기 */
+let dragN=0;
+const hasFiles=e=>!!(e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files'));
+addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();dragN++;$('#drop').hidden=false});
+addEventListener('dragover',e=>{if(hasFiles(e)){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
+addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragN=Math.max(0,dragN-1);if(!dragN)$('#drop').hidden=true});
+addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragN=0;$('#drop').hidden=true;const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f)openFile(f,'drop')});
+addEventListener('paste',e=>{const f=e.clipboardData&&e.clipboardData.files&&e.clipboardData.files[0];if(f){e.preventDefault();openFile(f,'paste')}});
+
+/* ---------- [추가] 원본까지 확인하는 방법 안내 ---------- */
+function guideSheet(){
+  const d=document.createElement('div');d.className='msheet';
+  d.innerHTML=`<div role="dialog" aria-label="원본까지 확인하는 방법"><h2>원본의 위치정보까지 확인하려면</h2>
+<p>안드로이드는 웹 페이지로 사진을 넘길 때 위치정보를 지우고 줍니다. 갤러리에서 고를 때는 물론이고 파일로 골라도 그런 경우가 많아서, 원본에 위치가 들어 있어도 여기서는 ‘없음’으로 보일 수 있어요.</p>
+<p><b>ZIP으로 묶어서 열면</b> 휴대폰이 사진 내용을 건드리지 못해 원본 그대로 점검됩니다.</p>
+<ol><li>‘내 파일’ 앱에서 사진을 길게 눌러 고릅니다. (내장 저장공간 → DCIM → Camera)</li><li>더보기(⋮) → ‘압축’을 눌러 ZIP 파일을 만듭니다.</li><li>아래 ‘ZIP 파일 고르기’를 눌러 방금 만든 ZIP을 고릅니다.</li></ol>
+<p class="mute small">PC에서는 사진을 그대로 열어도 원본대로 점검됩니다. 사진을 남에게 보낼 때는 원본 대신 이 앱에서 저장한 사본을 쓰면 위치가 따라가지 않아요.</p>
+<div class="row"><button type="button" class="btn pri" data-go="1">ZIP 파일 고르기</button><button type="button" class="btn">닫기</button></div></div>`;
+  d.addEventListener('click',e=>{const b=e.target.closest('button');if(e.target===d||b){d.remove();if(b&&b.dataset.go)$('#rawFile').click()}});
+  document.body.appendChild(d);
+}
+$('#rows').addEventListener('click',e=>{if(e.target.closest('[data-act="guide"]'))guideSheet()});
+$('#dbgCopy').addEventListener('click',()=>copyText($('#dbg').textContent));
+
+/* ---------- save ---------- */
+/* [변경] 저장 형식(JPG·PNG·WebP)과 화질을 고를 수 있습니다. 저장 직전에 만든 파일을 같은 분석기로 다시 읽어 숨은 정보가 없는지 확인합니다. */
+const FMT={jpeg:{mime:'image/jpeg',ext:'jpg',label:'JPG',note:'사진에 알맞은 형식이에요. 용량이 작습니다.'},
+           png:{mime:'image/png',ext:'png',label:'PNG',note:'화질이 깎이지 않지만 용량이 큽니다. 글자가 많은 화면 캡처에 알맞아요.'},
+           webp:{mime:'image/webp',ext:'webp',label:'WebP',note:'같은 화질에서 JPG보다 용량이 더 작아요. 오래된 프로그램에서는 안 열릴 수 있습니다.'}};
+function paintFmt(){
+  segOn('#fmt',outFmt);$('#qualRow').hidden=outFmt==='png';$('#qual').value=outQ;$('#qualv').textContent=outQ;
+  $('#fmtNote').textContent=FMT[outFmt].note+(outFmt==='png'?'':` 화질 ${outQ}${outQ>=90?' (높음)':outQ>=75?' (보통)':' (낮음, 용량 최소)'}`);
+}
+let busy=false;
+async function saveCopy(){
+  if(busy)return;if(sample){toast('먼저 ‘갤러리’ 또는 ‘원본 파일’로 사진을 열어 주세요');return}
+  if(!out||locked){toast('이 사진은 화면에 원래 크기로 그릴 수 없어 사본을 만들 수 없어요. JPG로 바꿔 다시 열어 주세요.',4500);return}
+  busy=true;try{
+    const F=FMT[outFmt],Lm=Math.max(out.width,out.height),k=outSize?Math.min(1,outSize/Lm):1;
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(out.width*k));c.height=Math.max(1,Math.round(out.height*k));
+    const x=c.getContext('2d');x.imageSmoothingQuality='high';
+    if(outFmt==='jpeg'){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}     /* JPG는 투명을 담지 못하므로 흰 바탕을 깝니다 */
+    x.drawImage(out,0,0,c.width,c.height);
+    const blob=await toBlob(c,F.mime,outFmt==='png'?undefined:outQ/100);
+    if(!blob)throw 0;
+    if(blob.type!==F.mime){toast(`이 브라우저는 ${F.label} 저장을 지원하지 않아요. 다른 형식을 골라 주세요.`,4500);busy=false;return}
+    const ob=await blob.arrayBuffer(),chk=await inspect(ob,sniff(new Uint8Array(ob)),()=>{});
+    const clean=!chk.exif&&!chk.xmp&&!chk.iptc&&!chk.comment&&!chk.gps&&!chk.gpsIfd&&!chk.textKeys&&!chk.motion&&!chk.trailer;
+    const r=$('#result');r.hidden=false;r.classList.toggle('bad',!clean);
+    r.textContent=`사본 점검 ${clean?'통과: 숨은 정보 0건':'결과: 일부 정보가 남아 있어요'} · ${F.label} · ${c.width}×${c.height} · ${fmtBytes(blob.size)}${info.size?' (원본 '+fmtBytes(info.size)+')':''} · 가린 곳 ${ops.length}군데`;
+    await saveBlob(blob,`사진_정리본_${stamp()}.${F.ext}`);
+  }catch(e){toast('사본을 만들지 못했어요. 크기를 ‘보통’으로 낮춰 다시 시도해 주세요.',4000)}
+  busy=false;
+}
+$('#save').addEventListener('click',saveCopy);
+
+/* ---------- controls ---------- */
+const segOn=(id,v)=>$$(id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===String(v)));
+$('#tool').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tool=b.dataset.v;segOn('#tool',tool);$('#bszw').hidden=tool!=='brush'});
+$('#style').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;style=b.dataset.v;segOn('#style',style)});
+$('#size').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;outSize=+b.dataset.v;segOn('#size',outSize);$('#result').hidden=true});
+$('#fmt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;outFmt=b.dataset.v;paintFmt();$('#result').hidden=true});
+$('#qual').addEventListener('input',e=>{outQ=Math.max(50,Math.min(100,+e.target.value||92));paintFmt();$('#result').hidden=true});
+$('#bsz').addEventListener('input',e=>{brush=+e.target.value});
+$('#undo').addEventListener('click',()=>{if(!ops.length||!out)return;ops.pop();rebuild();upd()});
+$('#clear').addEventListener('click',()=>{if(!ops.length||!out)return;ops=[];rebuild();upd()});
+$('#fit').addEventListener('click',fitView);
+addEventListener('resize',()=>stageFor(.56));
+
+/* ---------- [추가] 앱 설치(PWA) ----------
+   · 설치는 https 주소(또는 localhost)로 열었을 때만 가능합니다. 저장한 파일을 바로 열면(file://) 브라우저가 막습니다.
+   · 이 파일 하나만 올린 경우: 아이콘을 캔버스로 그리고 매니페스트를 실행 중에 만들어 <head>에 붙입니다.
+   · ‘앱 설치용 묶음’(index.html + manifest.json + 아이콘 + sw.js)으로 올린 경우: <head>에 이미 <link rel="manifest">가 있으므로 그대로 씁니다.
+   · 같은 폴더에 sw.js가 있으면 인터넷이 없어도 앱이 열립니다. 없어도 나머지는 그대로 동작합니다. */
+const OFFLINE_CACHE='offline-apps-v1';             /* sw.js 안의 CACHE 와 같은 이름이어야 합니다 */
+let deferred=null;                                  /* 브라우저가 건네준 ‘설치 창 띄우기’ 권한 */
+const standalone=()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}};
+const framed=()=>{try{return window.top!==window.self}catch(e){return true}};
+/* 아이콘: 짙은 초록 바탕, 흰 사진 틀 안의 위치 핀을 흰 띠로 가린 모양 */
+function drawIcon(sz){
+  const c=document.createElement('canvas');c.width=c.height=sz;const x=c.getContext('2d'),u=sz/100;
+  const rr=(X,Y,W,H,R)=>{x.beginPath();x.moveTo(X+R,Y);x.arcTo(X+W,Y,X+W,Y+H,R);x.arcTo(X+W,Y+H,X,Y+H,R);x.arcTo(X,Y+H,X,Y,R);x.arcTo(X,Y,X+W,Y,R);x.closePath()};
+  x.fillStyle='#00463c';x.fillRect(0,0,sz,sz);
+  x.lineJoin='round';x.lineWidth=5*u;x.strokeStyle='#fff';rr(21*u,25*u,58*u,50*u,9*u);x.stroke();
+  x.fillStyle='#ff6f59';x.beginPath();x.arc(50*u,45*u,11.5*u,Math.PI*.92,Math.PI*.08);x.lineTo(50*u,67*u);x.closePath();x.fill();
+  x.fillStyle='#00463c';x.beginPath();x.arc(50*u,45*u,4.2*u,0,Math.PI*2);x.fill();
+  x.lineCap='round';x.strokeStyle='#00463c';x.lineWidth=9.5*u;x.beginPath();x.moveTo(35*u,64*u);x.lineTo(65*u,34*u);x.stroke();
+  x.strokeStyle='#fff';x.lineWidth=4.6*u;x.beginPath();x.moveTo(35*u,64*u);x.lineTo(65*u,34*u);x.stroke();
+  return c.toDataURL('image/png');
+}
+function addLink(rel,href,extra){const l=document.createElement('link');l.rel=rel;l.href=href;if(extra)Object.assign(l,extra);document.head.appendChild(l);return l}
+function pwaSetup(){
+  const has=sel=>!!document.querySelector(sel);
+  try{if(!has('link[rel~="icon"]'))addLink('icon',drawIcon(64),{type:'image/png'})}catch(e){}   /* 브라우저 탭 아이콘 */
+  if(!/^https?:$/.test(location.protocol)||framed())return;                 /* 파일로 열었거나 미리보기 틀 안이면 여기까지 */
+  const here=location.href.split('#')[0].split('?')[0];
+  try{
+    if(!has('link[rel="apple-touch-icon"]'))addLink('apple-touch-icon',drawIcon(180));   /* 아이폰 홈 화면 아이콘 */
+    if(!has('link[rel="manifest"]')){                                        /* 파일 매니페스트가 없을 때만 직접 만듭니다 */
+      const i192=drawIcon(192),i512=drawIcon(512);
+      const man={name:'사진 보안 점검',short_name:'사진 점검',description:'사진 속 위치·기기 정보 점검과 정리',lang:'ko',
+        id:here,start_url:here,scope:here,display:'standalone',background_color:'#ffffff',theme_color:'#00463c',
+        icons:[{src:i192,sizes:'192x192',type:'image/png',purpose:'any'},{src:i512,sizes:'512x512',type:'image/png',purpose:'any'},{src:i512,sizes:'512x512',type:'image/png',purpose:'maskable'}]};
+      addLink('manifest',URL.createObjectURL(new Blob([JSON.stringify(man)],{type:'application/manifest+json'})));
+    }
+  }catch(e){}
+  /* 오프라인용 서비스 워커(선택). sw.js가 없으면 등록이 실패할 뿐 다른 기능에는 영향이 없습니다. */
+  try{
+    if('serviceWorker'in navigator&&window.isSecureContext){
+      navigator.serviceWorker.register('sw.js').then(()=>{
+        if(window.caches)caches.open(OFFLINE_CACHE).then(c=>c.add(here)).catch(()=>{});   /* 첫 방문부터 이 페이지를 담아 둠 */
+      }).catch(()=>{});
+    }
+  }catch(e){}
+}
+/* 지금 상황에 맞는 설치 안내 문구 */
+function instText(){
+  const local=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  if(standalone())return'지금 앱으로 실행 중이에요.';
+  if(framed())return'지금은 다른 화면 안의 미리보기라 설치할 수 없어요. 이 파일을 https 주소에 올린 뒤, 그 주소를 브라우저에서 직접 열어 주세요.';
+  if(!/^https?:$/.test(location.protocol))return'지금은 기기에 저장된 파일로 열려 있어 설치할 수 없어요. 이 파일을 https 주소에 올린 뒤, 그 주소를 휴대폰 브라우저로 열어 주세요.';
+  if(location.protocol==='http:'&&!local)return'http 주소에서는 설치가 제한돼요. https 주소로 열어 주세요.';
+  return deferred?'‘지금 설치’를 누르면 홈 화면에 앱으로 추가돼요.':'브라우저 메뉴에서 아래 순서로 설치할 수 있어요.';
+}
+function instPaint(){$('#instGo').hidden=!deferred}
+function instSheet(){
+  const d=document.createElement('div');d.className='msheet';
+  d.innerHTML=`<div role="dialog" aria-label="앱으로 설치"><h2>휴대폰에 앱으로 설치</h2><p style="font-weight:500">${esc(instText())}</p>`+
+    `<p><b>안드로이드 Chrome</b> — 오른쪽 위 ⋮ 메뉴 → ‘홈 화면에 추가’(또는 ‘앱 설치’)<br><b>삼성 인터넷</b> — 아래쪽 ≡ 메뉴 → ‘현재 페이지 추가’ → ‘홈 화면’<br><b>아이폰·아이패드 Safari</b> — 공유 버튼 → ‘홈 화면에 추가’</p>`+
+    `<p class="mute small">설치는 이 페이지를 https 주소로 열었을 때만 됩니다. 앱으로 설치해도 사진은 기기 밖으로 나가지 않아요.</p><button type="button" class="btn pri">닫기</button></div>`;
+  d.addEventListener('click',e=>{if(e.target===d||e.target.closest('button'))d.remove()});
+  document.body.appendChild(d);
+}
+async function install(){
+  if(!deferred){instSheet();return}
+  const d=deferred;deferred=null;
+  try{d.prompt();await d.userChoice}catch(e){}
+  instPaint();
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;instPaint()});
+addEventListener('appinstalled',()=>{deferred=null;instPaint();toast('앱으로 설치했어요')});
+$('#instGo').addEventListener('click',install);
+$('#instHow').addEventListener('click',instSheet);
+
+/* ---------- sample ---------- */
+function sampleScene(){
+  const c=document.createElement('canvas');c.width=1600;c.height=1200;const x=c.getContext('2d');
+  x.fillStyle='#dfe6ea';x.fillRect(0,0,1600,1200);x.fillStyle='#b9c4cb';x.fillRect(0,860,1600,340);
+  x.fillStyle='#2f6f73';x.beginPath();x.roundRect(90,560,760,330,60);x.fill();x.fillStyle='#bfe0e6';x.beginPath();x.roundRect(210,470,470,150,40);x.fill();
+  x.fillStyle='#1b2529';x.beginPath();x.arc(260,900,82,0,7);x.arc(690,900,82,0,7);x.fill();
+  x.fillStyle='#fff';x.fillRect(330,740,300,84);x.strokeStyle='#1b2529';x.lineWidth=5;x.strokeRect(330,740,300,84);x.fillStyle='#1b2529';x.font='700 54px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('12가 3456',480,784);
+  x.fillStyle='#e0b99a';x.beginPath();x.arc(1180,360,110,0,7);x.fill();x.fillStyle='#3c4a63';x.beginPath();x.roundRect(1010,480,340,520,70);x.fill();
+  x.fillStyle='#fff';x.fillRect(1190,600,130,88);x.fillStyle='#1b2529';x.font='700 32px sans-serif';x.fillText('홍길동',1255,645);
+  x.fillStyle='#7d8a92';x.font='700 40px sans-serif';x.textAlign='left';x.fillText('예시 사진',40,60);return c;
+}
+/* 일부 브라우저에서 WebP 저장을 지원하지 않으면 WebP 버튼을 숨깁니다 */
+try{const t=document.createElement('canvas');t.width=t.height=2;if(!t.toDataURL('image/webp').startsWith('data:image/webp'))$('#fmt button[data-v="webp"]').hidden=true}catch(e){}
+info={name:'예시 사진.jpg',size:0,W:4000,H:3000,ex:{type:'jpeg',label:'JPEG',parsed:true,exif:true,gps:{lat:37.5665,lon:126.978,alt:38,src:'EXIF'},dto:'2026:11:20 10:11:12',make:'samsung',model:'Galaxy S26 Ultra',thumb:true,maker:true}};
+setImage(sampleScene());ops.push({t:'rect',st:'mosaic',x:318,y:728,w:324,h:108});rebuild();renderInfo();paintFmt();
+pwaSetup();instPaint();
+}
+</script>
+</body>
+</html>
